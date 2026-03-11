@@ -1,0 +1,41 @@
+[tools]
+go = "1.26.0"
+"go:github.com/air-verse/air" = "latest"
+
+[env]
+COUNTRIES_ENDPOINT = "http://129.241.150.113:8080/v3.1/"
+CURRENCY_ENDPOINT = "http://129.241.150.113:9090/currency/"
+PORT = "8081"
+
+
+# ================ misc tasks ================
+
+[tasks.build]
+description = "builds the project binary"
+run = "go build -o ./bin/server ./cmd/server/main.go"
+
+[tasks.cleanup]
+description = "Clean up the files produced by the hot reloading"
+run = '''
+if [ -d ./tmp ]; then
+  rm -rf ./tmp
+fi
+if [ -d ./bin ]; then
+  rm -rf ./bin
+fi
+'''
+
+
+# ================ dev tasks ================
+
+[tasks.dev]
+description = ""
+depends = ["build"]
+run = "./bin/server"
+
+[tasks."dev:watch"]
+description = "hot reloading on file change"
+depends_post = ["cleanup"]
+run = "air"
+
+
