@@ -1,10 +1,9 @@
 package main
 
 import (
+	"envdash/internal/handlers"
 	"log"
 	"net/http"
-
-	"cloud-2/internal/handlers"
 )
 
 func main() {
