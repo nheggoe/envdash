@@ -1,12 +1,14 @@
 [tools]
-go = "1.26.0"
-"go:github.com/air-verse/air" = "latest"
+go = "1.26.1"
+air = "latest"
+golangci-lint = "latest"
+
 
 [env]
 PORT = "8080"
 
 
-# ================ misc tasks ================
+# ================ misc ================
 
 [tasks.build]
 description = "builds the project binary"
@@ -24,7 +26,7 @@ fi
 '''
 
 
-# ================ dev tasks ================
+# ================ dev ================
 
 [tasks.dev]
 description = ""
@@ -35,5 +37,11 @@ run = "./bin/server"
 description = "hot reloading on file change"
 depends_post = ["cleanup"]
 run = "air"
+
+# ================ ci ================
+
+
+
+
 
 

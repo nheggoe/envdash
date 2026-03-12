@@ -1,4 +1,5 @@
-FROM golang:1.26.0-trixie AS build
+ARG GO_VERSION=1.26.1
+FROM golang:${GO_VERSION}-trixie AS build
 
 WORKDIR /src
 
