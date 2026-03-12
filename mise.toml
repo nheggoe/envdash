@@ -29,7 +29,7 @@ fi
 # ================ dev ================
 
 [tasks.dev]
-description = ""
+description = "start the project locally"
 depends = ["build"]
 run = "./bin/server"
 
@@ -39,6 +39,10 @@ depends_post = ["cleanup"]
 run = "air"
 
 # ================ ci ================
+
+[tasks.lint]
+description = "it helps catch bugs, bad patterns, and style issues"
+run = 'golangci-lint run'
 
 
 

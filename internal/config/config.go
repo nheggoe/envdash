@@ -2,18 +2,6 @@ package config
 
 import "os"
 
-const (
-	port envVar = "PORT"
-)
-
-type Config struct {
-	Server ServerConfig
-}
-
-type ServerConfig struct {
-	Port string
-}
-
 // MustLoad loads the application's configuration and panics
 // if the loading process encounters an error.
 func MustLoad() Config {
@@ -23,6 +11,20 @@ func MustLoad() Config {
 		},
 	}
 }
+
+type Config struct {
+	Server ServerConfig
+}
+
+type ServerConfig struct {
+	Port string
+}
+
+// ================ private ================
+
+const (
+	port envVar = "PORT"
+)
 
 type envVar string
 
