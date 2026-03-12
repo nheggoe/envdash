@@ -19,7 +19,7 @@ type ServerConfig struct {
 func MustLoad() Config {
 	return Config{
 		ServerConfig{
-			Port: Port.GetOrDefault("8080"),
+			Port: port.getOrDefault("8080"),
 		},
 	}
 }
