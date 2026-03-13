@@ -2,24 +2,17 @@ package main
 
 import (
 	"envdash/internal/config"
-	"envdash/internal/handlers"
-	"fmt"
+	"envdash/internal/router"
+	"envdash/internal/server"
 	"log"
-	"net/http"
 )
 
 func main() {
 	cfg := config.MustLoad()
+	mux := router.New(cfg)
+	srv := server.New(cfg.Server, mux)
 
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/envdash/v1/status/", handlers.StatusHandler)
-
-	port := cfg.Server.Port
-	log.Printf("Server running on :%s", port)
-
-	err := http.ListenAndServe(fmt.Sprintf(":%s", port), mux)
-	if err != nil {
+	if err := srv.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
