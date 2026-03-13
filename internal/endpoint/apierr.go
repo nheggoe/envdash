@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 )
 
@@ -14,9 +15,15 @@ type APIError struct {
 func WriteError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(APIError{
-		Status:  status,
-		Error:   http.StatusText(status),
-		Message: msg,
-	})
+	err := json.NewEncoder(w).
+		Encode(APIError{
+			Status:  status,
+			Error:   http.StatusText(status),
+			Message: msg,
+		})
+	if err != nil {
+		slog.Error("failed to write error",
+			"err", err,
+		)
+	}
 }
