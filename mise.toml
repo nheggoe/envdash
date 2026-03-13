@@ -5,7 +5,7 @@ golangci-lint = "latest"
 
 
 [env]
-PORT = "8080"
+_.file = ".env"
 
 
 # ================ misc ================
