@@ -1,4 +1,4 @@
-package endpoint
+package response
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 type APIError struct {
 	Status  int    `json:"status"`
 	Error   string `json:"error"`
-	Message string `json:"message"`
+	Message string `json:"message,omitempty"`
 }
 
 func WriteError(w http.ResponseWriter, status int, msg string) {
