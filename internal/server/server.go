@@ -50,7 +50,8 @@ func (s *Server) Run() error {
 // shutdown gracefully shuts down the server with a timeout.
 func (s *Server) shutdown() error {
 	slog.Info("Gracefully shutting down")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	const shutDownTimer = 10 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), shutDownTimer)
 	defer cancel()
 
 	if err := s.http.Shutdown(ctx); err != nil {

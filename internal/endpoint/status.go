@@ -1,7 +1,6 @@
 package endpoint
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -17,12 +16,7 @@ func NewStatusHandler(prefix string) http.Handler {
 
 func serviceHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	jsonText, err := json.Marshal(NewServiceHealth())
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	w.Write([]byte(jsonText))
+	writeJSON(w, http.StatusOK, NewServiceHealth())
 }
 
 type ServiceHealth struct {

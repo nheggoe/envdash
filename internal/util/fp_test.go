@@ -12,7 +12,7 @@ func TestFoldLeft(t *testing.T) {
 	type args[A any, B any] struct {
 		as  []A
 		acc B
-		f   func(next A, acc B) B
+		f   func(acc B, next A) B
 	}
 	type testCase[A any, B any] struct {
 		name string
@@ -25,7 +25,7 @@ func TestFoldLeft(t *testing.T) {
 			args: args[string, string]{
 				as:  []string{"Hello ", "world"},
 				acc: "",
-				f: func(next string, acc string) string {
+				f: func(acc string, next string) string {
 					return acc + next
 				},
 			},
@@ -36,7 +36,7 @@ func TestFoldLeft(t *testing.T) {
 			args: args[string, string]{
 				as:  make([]string, 2),
 				acc: "",
-				f: func(next string, acc string) string {
+				f: func(acc string, next string) string {
 					return acc + next
 				},
 			},
@@ -46,6 +46,24 @@ func TestFoldLeft(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equalf(t, tt.want, FoldLeft(tt.args.as, tt.args.acc, tt.args.f), "FoldLeft(%v, %v, %v)", tt.args.as, tt.args.acc, tt.args.f)
+		})
+	}
+	tests2 := []testCase[string, []string]{
+		{
+			name: "reverse list",
+			args: args[string, []string]{
+				as:  []string{"hello", "world"},
+				acc: nil,
+				f: func(acc []string, next string) []string {
+					return append([]string{next}, acc...)
+				},
+			},
+			want: []string{"world", "hello"},
+		},
+	}
+	for _, tt := range tests2 {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, FoldLeft(tt.args.as, tt.args.acc, tt.args.f), "FoldLeft(%v, %v, %v)", tt.args.as, tt.args.acc, tt.args.f)
 		})
 	}
 }
@@ -166,9 +184,7 @@ func TestPipe(t *testing.T) {
 				f: func(i int) int {
 					return i + 10
 				},
-				g: func(i int) string {
-					return strconv.Itoa(i)
-				},
+				g: strconv.Itoa,
 			},
 			want: func(i int) string {
 				return strconv.Itoa(i + 10)
