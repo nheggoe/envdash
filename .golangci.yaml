@@ -1,6 +1,16 @@
 version: '2'
 linters:
+  enable:
+    - err113
+    - goconst
+    - gocritic
+    - gocyclo
+    - gosec
+    - mnd
   settings:
+    gosec:
+      excludes:
+        - G706
     errcheck:
       exclude-functions:
         - (net/http.ResponseWriter).Write
