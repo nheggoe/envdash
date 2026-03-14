@@ -1,4 +1,4 @@
-package restclient
+package client
 
 import (
 	"context"
@@ -7,6 +7,15 @@ import (
 	"net/http"
 	"strings"
 )
+
+type Base struct {
+	HTTP    *http.Client
+	BaseURL string
+}
+
+func NewBase(baseURL string, client *http.Client) Base {
+	return Base{HTTP: client, BaseURL: strings.TrimRight(baseURL, "/")}
+}
 
 type RestClient interface {
 	Status() (int, error)
