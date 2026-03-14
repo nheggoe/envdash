@@ -40,9 +40,16 @@ run = "air"
 
 # ================ ci ================
 
+[tasks.ci]
+description = "runs the ci pipeline"
+depends = ["lint", "coverage"]
+
 [tasks.lint]
 description = "it helps catch bugs, bad patterns, and style issues"
 run = 'golangci-lint run'
+
+[tasks.coverage]
+run = 'go test -cover ./...'
 
 
 
