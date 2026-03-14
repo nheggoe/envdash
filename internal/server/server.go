@@ -21,8 +21,9 @@ type Server struct {
 func New(cfg config.ServerConfig, handler http.Handler) *Server {
 	return &Server{
 		&http.Server{
-			Addr:    ":" + cfg.Port,
-			Handler: handler,
+			Addr:              ":" + cfg.Port,
+			Handler:           handler,
+			ReadHeaderTimeout: 5 * time.Second, //nolint:mnd
 		},
 	}
 }

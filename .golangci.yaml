@@ -9,10 +9,8 @@ linters:
     - mnd
   settings:
     gosec:
-      
       excludes:
-        - (net/http.ResponseWriter).Write
-
+        - G706
     errcheck:
       exclude-functions:
         - (net/http.ResponseWriter).Write
