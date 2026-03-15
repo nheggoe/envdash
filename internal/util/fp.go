@@ -37,3 +37,9 @@ func AnyMatch[A any](as []A, predicate func(A) bool) bool {
 	}
 	return false
 }
+
+func Map[A, B any](as []A, f func(A) B) []B {
+	return FoldLeft(as, make([]B, 0), func(acc []B, next A) []B {
+		return append(acc, f(next))
+	})
+}

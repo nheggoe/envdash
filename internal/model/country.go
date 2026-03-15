@@ -1,6 +1,8 @@
 package model
 
 type Country struct {
-	Name   string
+	Name struct {
+		Common string `json:"common"`
+	} `json:"name"`
 	LatLng []float64 `json:"latlng"`
 }

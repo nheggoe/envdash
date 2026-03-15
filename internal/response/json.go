@@ -3,7 +3,7 @@ package response
 import (
 	"encoding/json"
 	"envdash/internal/util"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -18,6 +18,10 @@ func init() {
 	})
 }
 
+// WriteJSON writes the provided data as a JSON response with the specified HTTP
+// status code to the given ResponseWriter. It sets the "Content-Type" header to
+// "application/json" and can format the output as pretty-printed JSON if
+// configured. Logs an error if encoding the data fails.
 func WriteJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -28,6 +32,6 @@ func WriteJSON(w http.ResponseWriter, status int, data any) {
 	}
 
 	if err := enc.Encode(data); err != nil {
-		log.Printf("failed to write response: %v", err)
+		slog.Error("failed to write json response", "err", err)
 	}
 }

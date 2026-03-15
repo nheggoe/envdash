@@ -7,6 +7,8 @@ import (
 	"net/http"
 )
 
+// NewStatusHandler creates an HTTP handler to expose a status endpoint,
+// responds with service health
 func NewStatusHandler(prefix string, health service.HealthService) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("GET %s/status", prefix), serviceHealth(health))
