@@ -3,7 +3,13 @@ package config
 import (
 	"errors"
 	"log"
+
+	"github.com/joho/godotenv"
 )
+
+func init() {
+	_ = godotenv.Overload()
+}
 
 type Config struct {
 	Server  ServerConfig

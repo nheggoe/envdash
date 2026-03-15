@@ -4,10 +4,6 @@ air = "latest"
 golangci-lint = "latest"
 
 
-[env]
-_.file = ".env"
-
-
 # ================ misc ================
 
 [tasks.build]
@@ -31,6 +27,7 @@ fi
 [tasks.dev]
 description = "start the project locally"
 depends = ["build"]
+depends_post = ["cleanup"]
 run = "./bin/server"
 
 [tasks."dev:watch"]
@@ -58,9 +55,3 @@ run = 'golangci-lint run'
 
 [tasks.coverage]
 run = 'go test -cover ./...'
-
-
-
-
-
-
