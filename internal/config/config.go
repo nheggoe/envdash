@@ -1,19 +1,78 @@
 package config
 
-// MustLoad loads the application's configuration and panics
-// if the loading process encounters an error.
-func MustLoad() Config {
-	return Config{
-		ServerConfig{
-			Port: port.getOrDefault("8080"),
-		},
-	}
-}
+import (
+	"errors"
+	"log"
+)
 
 type Config struct {
-	Server ServerConfig
+	Server  ServerConfig
+	Router  RouterConfig
+	Service ServiceConfig
 }
 
 type ServerConfig struct {
 	Port string
+}
+
+type ServiceConfig struct {
+	CountryAPI   string
+	OpenMeteoApi string
+	OpenAQApi    string
+	NominatimApi string
+	CurrencyApi  string
+}
+
+type RouterConfig struct {
+	Prefix string
+}
+
+// MustLoad loads the application's configuration and panics
+// if the loading process encounters an error.
+func MustLoad() Config {
+	cfg := Config{
+		Server: ServerConfig{
+			Port: port.getOrDefault("8080"),
+		},
+		Router: RouterConfig{
+			Prefix: prefix.getOrDefault("/envdash/v1"),
+		},
+		Service: ServiceConfig{
+			CountryAPI:   countryApiUrl.get(),
+			OpenMeteoApi: openMeteoApiUrl.get(),
+			OpenAQApi:    openaqApiUrl.get(),
+			NominatimApi: nominatimApiUrl.get(),
+			CurrencyApi:  currencyApiUrl.get(),
+		},
+	}
+	if err := validateConfig(cfg); err != nil {
+		log.Fatalf("err loading config: %v", err)
+	}
+	return cfg
+}
+
+func validateConfig(cfg Config) error {
+	if cfg.Router.Prefix == "" {
+		return envvarRequiredErr(prefix)
+	}
+	if cfg.Service.CountryAPI == "" {
+		return envvarRequiredErr(countryApiUrl)
+	}
+	// if cfg.Service.OpenMeteoApi == "" {
+	// 	return envvarRequiredErr(openMeteoApiUrl)
+	// }
+	// if cfg.Service.OpenAQApi == "" {
+	// 	return envvarRequiredErr(openaqApiUrl)
+	// }
+	// if cfg.Service.NominatimApi == "" {
+	// 	return envvarRequiredErr(nominatimApiUrl)
+	// }
+	// if cfg.Service.CurrencyApi == "" {
+	// 	return envvarRequiredErr(currencyApiUrl)
+	// }
+	return nil
+}
+
+func envvarRequiredErr(name envVar) error {
+	return errors.New(string(name) + " is required")
 }

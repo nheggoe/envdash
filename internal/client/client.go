@@ -17,11 +17,6 @@ func NewBase(baseURL string, client *http.Client) Base {
 	return Base{HTTP: client, BaseURL: strings.TrimRight(baseURL, "/")}
 }
 
-type RestClient interface {
-	Status() (int, error)
-	Do(r http.Request) (http.Response, error)
-}
-
 var (
 	ErrEmptyUrl    = errors.New("url is empty")
 	ErrServiceDown = errors.New("service down")

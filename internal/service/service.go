@@ -1,5 +1,40 @@
 package service
 
+import (
+	"envdash/internal/client"
+	"envdash/internal/config"
+	"net/http"
+)
+
 type Service interface {
-	Status() (int, error)
+	// Status returns the service status code, according to the specification, return
+	// 200 if everything is ok, 500 otherwise
+	Status() int
+}
+
+type Services struct {
+	Country CountryService
+	// Meteo
+	// OpenAQ
+	// Nominatim
+	// Currency
+	// Notification
+	Health HealthService
+}
+
+func InitServices(cfg config.ServiceConfig) Services {
+	country := BuildCountryService(cfg.CountryAPI)
+	health := BuildHealthService(country)
+	return Services{
+		Country: country,
+		Health:  health,
+	}
+}
+
+func BuildHealthService(country Service) HealthService {
+	return HealthImpl{Country: country}
+}
+
+func BuildCountryService(api string) CountryService {
+	return CountryImpl{Client: &client.CountryClientImpl{Base: client.NewBase(api, http.DefaultClient)}}
 }
