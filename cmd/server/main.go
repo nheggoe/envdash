@@ -2,8 +2,8 @@ package main
 
 import (
 	"envdash/internal/config"
+	"envdash/internal/middleware"
 	"envdash/internal/router"
-	"envdash/internal/router/middleware"
 	"envdash/internal/server"
 	"envdash/internal/service"
 	"log"

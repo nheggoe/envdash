@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"envdash/internal/model"
 	"time"
 )
@@ -8,7 +9,7 @@ import (
 var startTime = time.Now()
 
 type HealthService interface {
-	ServiceHealth() model.ServiceHealth
+	ServiceHealth(ctx context.Context) model.ServiceHealth
 }
 
 type HealthImpl struct {
@@ -20,9 +21,9 @@ type HealthImpl struct {
 	Notification Service
 }
 
-func (s HealthImpl) ServiceHealth() model.ServiceHealth {
+func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 	return model.ServiceHealth{
-		CountriesStatus: s.Country.Status(),
+		CountriesStatus: s.Country.Status(ctx),
 		Version:         "v1",
 		Uptime:          time.Duration(time.Since(startTime).Seconds()),
 	}

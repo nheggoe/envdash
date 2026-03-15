@@ -18,6 +18,6 @@ func NewStatusHandler(prefix string, health service.HealthService) http.Handler 
 
 func serviceHealth(healthService service.HealthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		response.WriteJSON(w, http.StatusOK, healthService.ServiceHealth())
+		response.WriteJSON(w, http.StatusOK, healthService.ServiceHealth(r.Context()))
 	}
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"envdash/internal/client"
 	"envdash/internal/config"
 	"net/http"
@@ -9,7 +10,7 @@ import (
 type Service interface {
 	// Status returns the service status code, according to the specification, return
 	// 200 if everything is ok, 500 otherwise
-	Status() int
+	Status(ctx context.Context) int
 }
 
 type Services struct {

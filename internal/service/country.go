@@ -14,27 +14,28 @@ const (
 
 type CountryService interface {
 	Service
-	GetByCountryCode(code string) (model.Country, error)
-	GetByCountryCodeBatch(codes ...string) ([]model.Country, error)
+	GetByCountryCode(ctx context.Context, code string) (model.Country, error)
+	GetByCountryCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error)
 }
 
 type CountryImpl struct {
 	Client client.CountryClient
 }
 
-func (s CountryImpl) GetByCountryCode(code string) (model.Country, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+func (s CountryImpl) GetByCountryCode(ctx context.Context, code string) (model.Country, error) {
+	ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 	return s.Client.GetByCode(ctx, code)
 }
-func (s CountryImpl) GetByCountryCodeBatch(codes ...string) ([]model.Country, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+
+func (s CountryImpl) GetByCountryCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error) {
+	ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 	return s.Client.GetByCodeBatch(ctx, codes...)
 }
 
-func (s CountryImpl) Status() int {
-	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
+func (s CountryImpl) Status(ctx context.Context) int {
+	ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 	if status, err := s.Client.Probe(ctx); err != nil || status != http.StatusOK {
 		return http.StatusInternalServerError
