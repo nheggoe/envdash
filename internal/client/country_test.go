@@ -3,13 +3,14 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"envdash/internal/model"
-	"envdash/internal/util"
 	"errors"
 	"log"
 	"slices"
 	"strings"
 	"testing"
+
+	"envdash/internal/model"
+	"envdash/internal/util"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,7 +70,10 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 				Name: struct {
 					Common string `json:"common"`
 				}{Common: "Sweden"},
-				LatLng: []float64{62, 15},
+				LatLng:     []float64{62, 15},
+				Capital:    []string{"Stockholm"},
+				Population: 10353442,
+				Area:       450295,
 			},
 		},
 		{
@@ -78,7 +82,10 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 				Name: struct {
 					Common string `json:"common"`
 				}{Common: "Norway"},
-				LatLng: []float64{62.0, 10.0},
+				LatLng:     []float64{62.0, 10.0},
+				Capital:    []string{"Oslo"},
+				Population: 5379475,
+				Area:       323802,
 			},
 		},
 	}
