@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"envdash/internal/config"
 	"envdash/internal/middleware"
 	"envdash/internal/router"
 	"envdash/internal/server"
 	"envdash/internal/service"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 )
 
 func main() {
@@ -22,7 +26,10 @@ func main() {
 	mux := chained(router.New(cfg.Router, services))
 	srv := server.New(cfg.Server, mux)
 
-	if err := srv.Run(); err != nil {
-		log.Fatal(err)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := srv.Run(ctx); err != nil {
+		log.Fatalf("Server error: %v", err)
 	}
 }
