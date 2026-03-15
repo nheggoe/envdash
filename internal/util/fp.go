@@ -28,3 +28,12 @@ func Pipe[A, B, C any](f func(A) B, g func(B) C) func(A) C {
 	// a => g(f(a))
 	return func(a A) C { return g(f(a)) }
 }
+
+func AnyMatch[A any](as []A, predicate func(A) bool) bool {
+	for _, a := range as {
+		if predicate(a) {
+			return true
+		}
+	}
+	return false
+}
