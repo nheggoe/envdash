@@ -40,7 +40,7 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := &CountriesClient{
+			c := &CountryClientImpl{
 				Base: tt.fields.Base,
 			}
 			got, err := c.GetByCode(tt.args.ctx, tt.args.code)
@@ -63,7 +63,7 @@ func TestNewCountriesClient(t *testing.T) {
 	tests := []struct {
 		name string
 		args args
-		want *CountriesClient
+		want *CountryClientImpl
 	}{
 		// TODO: Add test cases.
 	}
@@ -123,7 +123,7 @@ func TestCountriesClient_GetByCodeBatch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := &CountriesClient{
+			c := &CountryClientImpl{
 				Base: tt.fields.Base,
 			}
 			got, err := c.GetByCodeBatch(tt.args.ctx, tt.args.codes...)

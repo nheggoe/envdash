@@ -2,28 +2,22 @@ package handler
 
 import (
 	"envdash/internal/response"
+	"envdash/internal/service"
 	"fmt"
 	"net/http"
-	"time"
 )
 
-var startTime = time.Now()
-
-func NewStatusHandler(prefix string) http.Handler {
+func NewStatusHandler(prefix string, health service.HealthService) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("GET %s/status", prefix), serviceHealth)
-	mux.HandleFunc(fmt.Sprintf("%s/status", prefix), func(w http.ResponseWriter, r *http.Request) { response.WriteError(w, http.StatusMethodNotAllowed, "") })
+	mux.HandleFunc(fmt.Sprintf("GET %s/status", prefix), serviceHealth(health))
+	mux.HandleFunc(fmt.Sprintf("%s/status", prefix), func(w http.ResponseWriter, r *http.Request) {
+		response.WriteError(w, http.StatusMethodNotAllowed)
+	})
 	return mux
 }
 
-func serviceHealth(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	//writeJSON(w, http.StatusOK, NewServiceHealth())
-}
-
-func NewServiceHealth() ServiceHealth {
-	return ServiceHealth{
-		Version: "v1",
-		Uptime:  time.Duration(time.Since(startTime).Seconds()),
+func serviceHealth(healthService service.HealthService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		response.WriteJSON(w, http.StatusOK, healthService.ServiceHealth())
 	}
 }

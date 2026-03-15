@@ -11,15 +11,21 @@ import (
 	"strings"
 )
 
-type CountriesClient struct {
+type CountryClient interface {
+	GetByCode(ctx context.Context, code string) (model.Country, error)
+	GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error)
+	Probe(ctx context.Context) (int, error)
+}
+
+type CountryClientImpl struct {
 	Base
 }
 
-func NewCountriesClient(baseURL string, c *http.Client) *CountriesClient {
-	return &CountriesClient{NewBase(baseURL, c)}
+func NewCountriesClient(baseURL string, c *http.Client) *CountryClientImpl {
+	return &CountryClientImpl{NewBase(baseURL, c)}
 }
 
-func (c *CountriesClient) GetByCode(ctx context.Context, code string) (_ model.Country, err error) {
+func (c *CountryClientImpl) GetByCode(ctx context.Context, code string) (_ model.Country, err error) {
 	res, err := c.GetByCodeBatch(ctx, code)
 	if err != nil {
 		return
@@ -31,7 +37,7 @@ func (c *CountriesClient) GetByCode(ctx context.Context, code string) (_ model.C
 	return res[0], nil
 }
 
-func (c *CountriesClient) GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error) {
+func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error) {
 	for _, code := range codes {
 		if !util.IsValidCountryCode(code) {
 			return nil, fmt.Errorf("invalid country code %q", code)
@@ -63,6 +69,6 @@ func (c *CountriesClient) GetByCodeBatch(ctx context.Context, codes ...string) (
 	return countries, nil
 }
 
-func (c *CountriesClient) Probe(ctx context.Context) (int, error) {
+func (c *CountryClientImpl) Probe(ctx context.Context) (int, error) {
 	return Probe(ctx, c.HTTP, "countries", c.BaseURL+"/alpha/no?fields=name&limit=1")
 }
