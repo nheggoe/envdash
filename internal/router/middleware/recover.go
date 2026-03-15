@@ -13,8 +13,7 @@ func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if err := recover(); err != nil {
-				msg := fmt.Sprintf("%v", err)
-				response.WriteError(w, http.StatusInternalServerError, msg)
+				response.WriteError(w, http.StatusInternalServerError)
 				slog.Error("recovered from panic",
 					"request", fmt.Sprintf("%s %s", r.Method, r.URL),
 					"err", err,

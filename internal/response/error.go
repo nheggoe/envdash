@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 )
 
 type APIError struct {
@@ -12,14 +13,14 @@ type APIError struct {
 	Message string `json:"message,omitempty"`
 }
 
-func WriteError(w http.ResponseWriter, status int, msg string) {
+func WriteError(w http.ResponseWriter, status int, msg ...string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	err := json.NewEncoder(w).
 		Encode(APIError{
 			Status:  status,
 			Error:   http.StatusText(status),
-			Message: msg,
+			Message: strings.Join(msg, " "),
 		})
 	if err != nil {
 		slog.Error("failed to write error",
