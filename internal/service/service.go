@@ -7,6 +7,8 @@ import (
 	"net/http"
 )
 
+const maxIdleConnsPerHost = 10
+
 type Service interface {
 	// Status returns the service status code, according to the specification,
 	// return 200 if everything is ok, 500 otherwise
@@ -28,7 +30,7 @@ func InitServices(cfg config.ServiceConfig) Services {
 	httpClient := &http.Client{
 		Timeout: client.DefaultTimeOut,
 		Transport: &http.Transport{
-			MaxIdleConnsPerHost: 10,
+			MaxIdleConnsPerHost: maxIdleConnsPerHost,
 		},
 	}
 
