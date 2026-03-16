@@ -26,7 +26,7 @@ type ServiceConfig struct {
 	OpenMeteoApi string
 	OpenAQApi    string
 	NominatimApi string
-	CurrencyApi  string
+	CurrencyAPI  string
 }
 
 type RouterConfig struct {
@@ -48,7 +48,7 @@ func MustLoad() Config {
 			OpenMeteoApi: openMeteoApiUrl.get(),
 			OpenAQApi:    openaqApiUrl.get(),
 			NominatimApi: nominatimApiUrl.get(),
-			CurrencyApi:  currencyApiUrl.get(),
+			CurrencyAPI:  currencyApiUrl.get(),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
@@ -73,9 +73,9 @@ func validateConfig(cfg Config) error {
 	// if cfg.Service.NominatimApi == "" {
 	// 	return envvarRequiredErr(nominatimApiUrl)
 	// }
-	// if cfg.Service.CurrencyApi == "" {
-	// 	return envvarRequiredErr(currencyApiUrl)
-	// }
+	if cfg.Service.CurrencyAPI == "" {
+		return envvarRequiredErr(currencyApiUrl)
+	}
 	return nil
 }
 
