@@ -6,7 +6,6 @@ import (
 	"envdash/internal/model"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 )
@@ -15,6 +14,9 @@ var (
 	// ErrInvalidCurrency is returned when the currency request is invalid
 	// or the upstream API returns an unexpected response.
 	ErrInvalidCurrency = errors.New("invalid currency request")
+
+	// ErrEmptyRates is returned when the currency API responds without rates.
+	ErrEmptyRates = errors.New("currency API returned empty rates")
 )
 
 // CurrencyClient defines the interface for interacting with the currency API.
@@ -58,11 +60,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 	if err != nil {
 		return model.Currency{}, fmt.Errorf("currency request failed: %w", err)
 	}
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-		}
-	}(res.Body)
+	defer func() { _ = res.Body.Close() }()
 
 	if res.StatusCode != http.StatusOK {
 		return model.Currency{}, fmt.Errorf(
@@ -78,7 +76,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 	}
 
 	if currency.Rates == nil {
-		return model.Currency{}, fmt.Errorf("currency API returned empty rates")
+		return model.Currency{}, ErrEmptyRates
 	}
 
 	return currency, nil
