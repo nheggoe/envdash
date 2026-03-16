@@ -2,15 +2,14 @@ package router
 
 import (
 	"envdash/internal/config"
-	"envdash/internal/endpoint"
+	"envdash/internal/handler"
+	"envdash/internal/service"
 	"fmt"
 	"net/http"
 )
 
-const prefix = "/envdash/v1"
-
-func New(cfg config.Config) http.Handler {
+func New(cfg config.RouterConfig, services service.Services) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(fmt.Sprintf("%s/status", prefix), endpoint.NewStatusHandler(prefix))
+	mux.Handle(fmt.Sprintf("%s/status", cfg.Prefix), handler.NewStatusHandler(cfg.Prefix, services.Health))
 	return mux
 }

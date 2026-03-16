@@ -5,6 +5,7 @@ import "os"
 // Source of truth, it should match `.env.example`
 const (
 	port            envVar = "PORT"
+	prefix          envVar = "PREFIX"
 	countryApiUrl   envVar = "COUNTRIES_API_URL"
 	openMeteoApiUrl envVar = "OPEN_METEO_API_URL"
 	openaqApiUrl    envVar = "OPENAQ_API_URL"

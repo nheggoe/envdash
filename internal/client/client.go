@@ -6,28 +6,41 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
-type Base struct {
-	HTTP    *http.Client
-	BaseURL string
-}
-
-func NewBase(baseURL string, client *http.Client) Base {
-	return Base{HTTP: client, BaseURL: strings.TrimRight(baseURL, "/")}
-}
-
-type RestClient interface {
-	Status() (int, error)
-	Do(r http.Request) (http.Response, error)
-}
+const DefaultTimeOut = 2 * time.Second
 
 var (
 	ErrEmptyUrl    = errors.New("url is empty")
 	ErrServiceDown = errors.New("service down")
 )
 
-func Probe(ctx context.Context, client *http.Client, name, url string) (statusCode int, err error) {
+type HTTPClient struct {
+	http    *http.Client
+	baseURL string
+}
+
+func NewHTTPClient(baseURL string, duration time.Duration) HTTPClient {
+	return HTTPClient{
+		http: &http.Client{
+			Timeout: duration, Transport: &http.Transport{
+				MaxIdleConnsPerHost: 10, //nolint:mnd
+			},
+		},
+		baseURL: strings.TrimRight(baseURL, "/"),
+	}
+}
+
+func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.http.Do(req)
+}
+
+func (c *HTTPClient) Probe(ctx context.Context, name, url string) (statusCode int, err error) {
 	url = strings.TrimSpace(url)
 	if url == "" {
 		err = fmt.Errorf("err while probing %s: %w", name, ErrEmptyUrl)
@@ -40,7 +53,7 @@ func Probe(ctx context.Context, client *http.Client, name, url string) (statusCo
 		return
 	}
 
-	res, err := client.Do(req)
+	res, err := c.http.Do(req)
 	if err != nil {
 		err = fmt.Errorf("request %s failed: %w", name, err)
 		return

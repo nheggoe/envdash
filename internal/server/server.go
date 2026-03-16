@@ -5,12 +5,8 @@ import (
 	"envdash/internal/config"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
 	"time"
 )
 
@@ -30,22 +26,22 @@ func New(cfg config.ServerConfig, handler http.Handler) *Server {
 
 // Run starts the server and blocks until it receives a shutdown signal.
 // It handles graceful shutdown automatically.
-func (s *Server) Run() error {
-	// Start server in a goroutine
+func (s *Server) Run(ctx context.Context) error {
+	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("Server started", "addr", s.http.Addr)
 		err := s.http.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("Server error: %v", err)
+			errCh <- err
 		}
 	}()
 
-	// Wait for interrupt signal
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	<-sigCh
-
-	return s.shutdown()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		return s.shutdown()
+	}
 }
 
 // shutdown gracefully shuts down the server with a timeout.
