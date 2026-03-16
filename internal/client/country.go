@@ -6,9 +6,10 @@ import (
 	"envdash/internal/model"
 	"envdash/internal/util"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type CountryClient interface {
@@ -18,11 +19,11 @@ type CountryClient interface {
 }
 
 type CountryClientImpl struct {
-	Base
+	http HTTPClient
 }
 
 func NewCountriesClient(baseURL string, c *http.Client) *CountryClientImpl {
-	return &CountryClientImpl{NewBase(baseURL, c)}
+	return &CountryClientImpl{http: NewHTTPClient(baseURL, 2*time.Second)}
 }
 
 func (c *CountryClientImpl) GetByCode(ctx context.Context, code string) (_ model.Country, err error) {
@@ -44,15 +45,10 @@ func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string)
 		}
 	}
 
-	url := fmt.Sprintf("%s/alpha?codes=%s", c.BaseURL, strings.Join(codes, ","))
-	log.Printf("generated url: %q", url)
+	url := fmt.Sprintf("%s/alpha?codes=%s", c.http.baseURL, strings.Join(codes, ","))
+	slog.Debug("generated url", "url", url)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
-	}
-
-	res, err := c.HTTP.Do(req)
+	res, err := c.http.Get(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("countries request failed: %w", err)
 	}
@@ -70,5 +66,5 @@ func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string)
 }
 
 func (c *CountryClientImpl) Probe(ctx context.Context) (int, error) {
-	return Probe(ctx, c.HTTP, "countries", c.BaseURL+"/alpha/no?fields=name&limit=1")
+	return c.http.Probe(ctx, "countries", c.http.baseURL+"/alpha/no?fields=name&limit=1")
 }

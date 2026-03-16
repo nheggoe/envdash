@@ -5,6 +5,7 @@ import (
 	"envdash/internal/client"
 	"envdash/internal/config"
 	"net/http"
+	"time"
 )
 
 type Service interface {
@@ -24,7 +25,13 @@ type Services struct {
 }
 
 func InitServices(cfg config.ServiceConfig) Services {
-	country := BuildCountryService(cfg.CountryAPI)
+	httpClient := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			MaxIdleConnsPerHost: 10,
+		},
+	}
+	country := BuildCountryService(cfg.CountryAPI, httpClient)
 	health := BuildHealthService(country)
 	return Services{
 		Country: country,
@@ -33,9 +40,13 @@ func InitServices(cfg config.ServiceConfig) Services {
 }
 
 func BuildHealthService(country Service) HealthService {
-	return HealthImpl{Country: country}
+	return HealthImpl{
+		Country: country,
+	}
 }
 
-func BuildCountryService(api string) CountryService {
-	return CountryImpl{Client: &client.CountryClientImpl{Base: client.NewBase(api, http.DefaultClient)}}
+func BuildCountryService(api string, httpClient *http.Client) CountryService {
+	return CountryImpl{
+		Client: client.NewCountriesClient(api, httpClient),
+	}
 }
