@@ -90,11 +90,6 @@ func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
 	if err != nil {
 		return http.StatusServiceUnavailable, err
 	}
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-		}
-	}(res.Body)
-
+	defer func() { _ = res.Body.Close() }()
 	return res.StatusCode, nil
 }
