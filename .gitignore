@@ -144,3 +144,8 @@ fabric.properties
 bin/
 tmp/
 /.env
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
