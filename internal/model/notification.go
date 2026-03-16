@@ -1,4 +1,4 @@
-package models
+package model
 
 type Notification struct {
 	ID        string     `json:"id,omitempty" firestore:"id,omitempty"`

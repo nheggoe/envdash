@@ -24,6 +24,7 @@ type HealthImpl struct {
 func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 	return model.ServiceHealth{
 		CountriesStatus: s.Country.Status(ctx),
+		CurrencyStatus:  s.Currency.Status(ctx),
 		Version:         "v1",
 		Uptime:          time.Duration(time.Since(startTime).Seconds()),
 	}
