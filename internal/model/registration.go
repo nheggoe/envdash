@@ -1,4 +1,4 @@
-package models
+package model
 
 type Registration struct {
 	ID         string   `json:"id,omitempty" firestore:"id,omitempty"`

@@ -1,4 +1,4 @@
-package models
+package model
 
 type Dashboard struct {
 	Country       string           `json:"country"`
