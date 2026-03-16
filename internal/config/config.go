@@ -80,5 +80,5 @@ func validateConfig(cfg Config) error {
 }
 
 func envvarRequiredErr(name envVar) error {
-	return errors.New(string(name) + " is required")
+	return errors.New(string(name) + " is required") //nolint:err113 // error constructor
 }

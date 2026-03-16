@@ -7,7 +7,7 @@ import (
 	"envdash/internal/router"
 	"envdash/internal/server"
 	"envdash/internal/service"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,6 +30,6 @@ func main() {
 	defer stop()
 
 	if err := srv.Run(ctx); err != nil {
-		log.Fatalf("Server error: %v", err)
+		slog.Error("Server error", "err", err)
 	}
 }

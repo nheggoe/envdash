@@ -5,7 +5,6 @@ import (
 	"envdash/internal/client"
 	"envdash/internal/config"
 	"net/http"
-	"time"
 )
 
 type Service interface {
@@ -26,9 +25,9 @@ type Services struct {
 
 func InitServices(cfg config.ServiceConfig) Services {
 	httpClient := &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout: client.DefaultTimeOut,
 		Transport: &http.Transport{
-			MaxIdleConnsPerHost: 10,
+			MaxIdleConnsPerHost: 10, //nolint:mnd
 		},
 	}
 	country := BuildCountryService(cfg.CountryAPI, httpClient)

@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log"
 	"slices"
 	"strings"
@@ -24,8 +23,7 @@ func (s StubCountryClient) GetByCode(ctx context.Context, code string) (_ model.
 		return
 	}
 	if len(countries) == 0 {
-		err = errors.New("illegal state, empty slice from stub")
-		return
+		panic("illegal state")
 	}
 	return countries[0], nil
 }

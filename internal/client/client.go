@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+const DefaultTimeOut = 2 * time.Second
+
 var (
 	ErrEmptyUrl    = errors.New("url is empty")
 	ErrServiceDown = errors.New("service down")
@@ -23,7 +25,7 @@ func NewHTTPClient(baseURL string, duration time.Duration) HTTPClient {
 	return HTTPClient{
 		http: &http.Client{
 			Timeout: duration, Transport: &http.Transport{
-				MaxIdleConnsPerHost: 10,
+				MaxIdleConnsPerHost: 10, //nolint:mnd
 			},
 		},
 		baseURL: strings.TrimRight(baseURL, "/"),
