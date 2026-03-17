@@ -1,0 +1,78 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+)
+
+// Interface
+
+type MeteoClient interface {
+	GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error)
+	Probe(ctx context.Context) (int, error)
+}
+
+// Implementation
+
+type MeteoClientImpl struct {
+	http HTTPClient
+}
+
+func NewMeteoClient(baseURL string) *MeteoClientImpl {
+	return &MeteoClientImpl{
+		http: NewHTTPClient(baseURL, DefaultTimeOut),
+	}
+}
+
+// Internal response struct (external API shape)
+
+type meteoResponse struct {
+	Hourly struct {
+		Temperature []float64 `json:"temperature_2m"`
+		Precip      []float64 `json:"precipitation"`
+	} `json:"hourly"`
+}
+
+// GetForecast returns RAW hourly data (no aggregation)
+
+func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error) {
+	path := fmt.Sprintf(
+		"/forecast?latitude=%f&longitude=%f&hourly=temperature_2m,precipitation",
+		lat, lon,
+	)
+
+	res, err := c.http.Get(ctx, path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("meteo request failed: %w", err)
+	}
+	defer func(Body io.ReadCloser) {
+		err := Body.Close()
+		if err != nil {
+
+		}
+	}(res.Body)
+
+	if res.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("meteo API returned %d", res.StatusCode)
+	}
+
+	var data meteoResponse
+	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+		return nil, nil, fmt.Errorf("decode meteo response: %w", err)
+	}
+
+	return data.Hourly.Temperature, data.Hourly.Precip, nil
+}
+
+// Probe for /status endpoint
+
+func (c *MeteoClientImpl) Probe(ctx context.Context) (int, error) {
+	return c.http.Probe(
+		ctx,
+		"meteo",
+		"/forecast?latitude=0&longitude=0&hourly=temperature_2m",
+	)
+}
