@@ -11,6 +11,7 @@ import (
 
 func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slog.Debug("recover middleware invoked")
 		defer func() {
 			if err := recover(); err != nil {
 				response.WriteError(w, http.StatusInternalServerError)

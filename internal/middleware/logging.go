@@ -11,6 +11,7 @@ import (
 func Logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
+			slog.Debug("logging middleware invoked")
 			reqID := RequestID(r)
 			if reqID != "" {
 				w.Header().Set("X-Request-ID", reqID)
