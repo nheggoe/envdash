@@ -11,11 +11,14 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
 	slog.SetLogLoggerLevel(slog.LevelInfo) // change to DEBUG when debugging
 
+	_ = godotenv.Overload()
 	cfg := config.MustLoad()
 	services := service.InitServices(cfg.Service)
 
