@@ -3,13 +3,7 @@ package config
 import (
 	"errors"
 	"log"
-
-	"github.com/joho/godotenv"
 )
-
-func init() {
-	_ = godotenv.Overload()
-}
 
 type Config struct {
 	Server  ServerConfig
@@ -24,8 +18,8 @@ type ServerConfig struct {
 type ServiceConfig struct {
 	CountryAPI   string
 	OpenMeteoAPI string
-	OpenAQApi    string
-	NominatimApi string
+	OpenAQAPI    string
+	NominatimAPI string
 	CurrencyAPI  string
 }
 
@@ -46,8 +40,8 @@ func MustLoad() Config {
 		Service: ServiceConfig{
 			CountryAPI:   countryApiUrl.get(),
 			OpenMeteoAPI: openMeteoApiUrl.get(),
-			OpenAQApi:    openaqApiUrl.get(),
-			NominatimApi: nominatimApiUrl.get(),
+			OpenAQAPI:    openaqApiUrl.get(),
+			NominatimAPI: nominatimApiUrl.get(),
 			CurrencyAPI:  currencyApiUrl.get(),
 		},
 	}
@@ -67,10 +61,10 @@ func validateConfig(cfg Config) error {
 	if cfg.Service.OpenMeteoAPI == "" {
 		return envvarRequiredErr(openMeteoApiUrl)
 	}
-	// if cfg.Service.OpenAQApi == "" {
+	// if cfg.Service.OpenAQAPI == "" {
 	// 	return envvarRequiredErr(openaqApiUrl)
 	// }
-	// if cfg.Service.NominatimApi == "" {
+	// if cfg.Service.NominatimAPI == "" {
 	// 	return envvarRequiredErr(nominatimApiUrl)
 	// }
 	if cfg.Service.CurrencyAPI == "" {

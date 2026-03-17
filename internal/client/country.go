@@ -24,11 +24,11 @@ type CountryClient interface {
 }
 
 type CountryClientImpl struct {
-	http HTTPClient
+	HTTPClient
 }
 
 func NewCountriesClient(baseURL string, c *http.Client) *CountryClientImpl {
-	return &CountryClientImpl{http: NewHTTPClient(baseURL, DefaultTimeOut)}
+	return &CountryClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
 }
 
 func (c *CountryClientImpl) GetByCode(ctx context.Context, code string) (_ model.Country, err error) {
@@ -50,10 +50,10 @@ func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string)
 		}
 	}
 
-	url := fmt.Sprintf("%s/alpha?codes=%s", c.http.baseURL, strings.Join(codes, ","))
-	slog.Debug("generated url", "url", url)
+	path := fmt.Sprintf("/alpha?codes=%s", strings.Join(codes, ","))
+	slog.Debug("generated path", "path", path)
 
-	res, err := c.http.Get(ctx, url)
+	res, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("countries request failed: %w", err)
 	}
@@ -71,5 +71,5 @@ func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string)
 }
 
 func (c *CountryClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.http.Probe(ctx, "countries", c.http.baseURL+"/alpha/no?fields=name&limit=1")
+	return c.HTTPClient.Probe(ctx, "countries", "/alpha/no?fields=name&limit=1")
 }
