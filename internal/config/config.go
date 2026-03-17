@@ -23,7 +23,7 @@ type ServerConfig struct {
 
 type ServiceConfig struct {
 	CountryAPI   string
-	OpenMeteoApi string
+	OpenMeteoAPI string
 	OpenAQApi    string
 	NominatimApi string
 	CurrencyAPI  string
@@ -45,7 +45,7 @@ func MustLoad() Config {
 		},
 		Service: ServiceConfig{
 			CountryAPI:   countryApiUrl.get(),
-			OpenMeteoApi: openMeteoApiUrl.get(),
+			OpenMeteoAPI: openMeteoApiUrl.get(),
 			OpenAQApi:    openaqApiUrl.get(),
 			NominatimApi: nominatimApiUrl.get(),
 			CurrencyAPI:  currencyApiUrl.get(),
@@ -64,7 +64,7 @@ func validateConfig(cfg Config) error {
 	if cfg.Service.CountryAPI == "" {
 		return envvarRequiredErr(countryApiUrl)
 	}
-	if cfg.Service.OpenMeteoApi == "" {
+	if cfg.Service.OpenMeteoAPI == "" {
 		return envvarRequiredErr(openMeteoApiUrl)
 	}
 	// if cfg.Service.OpenAQApi == "" {
