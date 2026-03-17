@@ -14,13 +14,15 @@ import (
 )
 
 func main() {
-	cfg := config.MustLoad()
+	slog.SetLogLoggerLevel(slog.LevelInfo) // change to DEBUG when debugging
 
+	cfg := config.MustLoad()
 	services := service.InitServices(cfg.Service)
 
 	chained := middleware.Chain(
-		middleware.Logging,
 		middleware.Recover,
+		middleware.CleanURL,
+		middleware.Logging,
 	)
 
 	mux := chained(router.New(cfg.Router, services))
