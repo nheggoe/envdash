@@ -22,11 +22,12 @@ type ServerConfig struct {
 }
 
 type ServiceConfig struct {
-	CountryAPI   string
-	OpenMeteoAPI string
-	OpenAQApi    string
-	NominatimApi string
-	CurrencyAPI  string
+	CountryAPI        string
+	OpenMeteoAPI      string
+	OpenAQApi         string
+	NominatimApi      string
+	CurrencyAPI       string
+	FirebaseProjectID string
 }
 
 type RouterConfig struct {
@@ -44,11 +45,12 @@ func MustLoad() Config {
 			Prefix: prefix.getOrDefault("/envdash/v1"),
 		},
 		Service: ServiceConfig{
-			CountryAPI:   countryApiUrl.get(),
-			OpenMeteoAPI: openMeteoApiUrl.get(),
-			OpenAQApi:    openaqApiUrl.get(),
-			NominatimApi: nominatimApiUrl.get(),
-			CurrencyAPI:  currencyApiUrl.get(),
+			CountryAPI:        countryApiUrl.get(),
+			OpenMeteoAPI:      openMeteoApiUrl.get(),
+			OpenAQApi:         openaqApiUrl.get(),
+			NominatimApi:      nominatimApiUrl.get(),
+			CurrencyAPI:       currencyApiUrl.get(),
+			FirebaseProjectID: firebaseProjectID.get(),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
