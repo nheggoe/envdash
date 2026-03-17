@@ -3,9 +3,14 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
+)
+
+var (
+	ErrInvalidCode = errors.New("invalid code")
+	ErrMeteoAPI    = errors.New("meteo API error")
 )
 
 // Interface
@@ -48,15 +53,10 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 	if err != nil {
 		return nil, nil, fmt.Errorf("meteo request failed: %w", err)
 	}
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-
-		}
-	}(res.Body)
+	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("meteo API returned %d", res.StatusCode)
+		return nil, nil, fmt.Errorf("%w: status %d", ErrMeteoAPI, res.StatusCode)
 	}
 
 	var data meteoResponse

@@ -18,7 +18,7 @@ type Service interface {
 type Services struct {
 	Country  CountryService
 	Currency CurrencyService
-	// Meteo
+	Meteo    MeteoService
 	// OpenAQ
 	// Nominatim
 	// Notification
@@ -36,20 +36,22 @@ func InitServices(cfg config.ServiceConfig) Services {
 
 	country := BuildCountryService(cfg.CountryAPI, httpClient)
 	currency := BuildCurrencyService(cfg.CurrencyAPI)
-
-	health := BuildHealthService(country, currency)
+	meteo := BuildMeteoService(cfg.OpenMeteoAPI)
+	health := BuildHealthService(country, currency, meteo)
 
 	return Services{
 		Country:  country,
 		Currency: currency,
 		Health:   health,
+		Meteo:    meteo,
 	}
 }
 
-func BuildHealthService(country Service, currency Service) HealthService {
+func BuildHealthService(country Service, currency Service, meteo Service) HealthService {
 	return HealthImpl{
 		Country:  country,
 		Currency: currency,
+		Meteo:    meteo,
 	}
 }
 
@@ -62,5 +64,11 @@ func BuildCountryService(api string, httpClient *http.Client) CountryService {
 func BuildCurrencyService(api string) CurrencyService {
 	return CurrencyImpl{
 		Client: client.NewCurrencyClient(api),
+	}
+}
+
+func BuildMeteoService(api string) MeteoService {
+	return MeteoImpl{
+		Client: client.NewMeteoClient(api),
 	}
 }
