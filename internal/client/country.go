@@ -71,5 +71,5 @@ func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string)
 }
 
 func (c *CountryClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.HTTPClient.Probe(ctx, "countries", c.baseURL+"/alpha/no?fields=name&limit=1")
+	return c.HTTPClient.Probe(ctx, "countries", "/alpha/no?fields=name&limit=1")
 }

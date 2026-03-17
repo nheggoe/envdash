@@ -35,19 +35,17 @@ func NewHTTPClient(baseURL string, duration time.Duration) HTTPClient {
 }
 
 func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	url := c.baseURL + path
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	return c.Do(req)
 }
 
-func (c *HTTPClient) Probe(ctx context.Context, name, url string) (statusCode int, err error) {
-	url = strings.TrimSpace(url)
-	if url == "" {
-		err = fmt.Errorf("err while probing %s: %w", name, ErrEmptyUrl)
-		return
-	}
+func (c *HTTPClient) Probe(ctx context.Context, name, path string) (statusCode int, err error) {
+	path = strings.TrimSpace(path)
+	url := c.baseURL + path
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

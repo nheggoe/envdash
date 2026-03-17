@@ -23,12 +23,12 @@ type MeteoClient interface {
 // Implementation
 
 type MeteoClientImpl struct {
-	http HTTPClient
+	HTTPClient
 }
 
 func NewMeteoClient(baseURL string) *MeteoClientImpl {
 	return &MeteoClientImpl{
-		http: NewHTTPClient(baseURL, DefaultTimeOut),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut),
 	}
 }
 
@@ -49,7 +49,7 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 		lat, lon,
 	)
 
-	res, err := c.http.Get(ctx, path)
+	res, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("meteo request failed: %w", err)
 	}
@@ -70,7 +70,7 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 // Probe for /status endpoint
 
 func (c *MeteoClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.http.Probe(
+	return c.HTTPClient.Probe(
 		ctx,
 		"meteo",
 		"/forecast?latitude=0&longitude=0&hourly=temperature_2m",
