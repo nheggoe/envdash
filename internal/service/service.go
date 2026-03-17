@@ -42,8 +42,8 @@ func InitServices(cfg config.ServiceConfig) Services {
 	return Services{
 		Country:  country,
 		Currency: currency,
-		Health:   health,
 		Meteo:    meteo,
+		Health:   health,
 	}
 }
 
