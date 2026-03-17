@@ -64,9 +64,9 @@ func validateConfig(cfg Config) error {
 	if cfg.Service.CountryAPI == "" {
 		return envvarRequiredErr(countryApiUrl)
 	}
-	// if cfg.Service.OpenMeteoApi == "" {
-	// 	return envvarRequiredErr(openMeteoApiUrl)
-	// }
+	if cfg.Service.OpenMeteoApi == "" {
+		return envvarRequiredErr(openMeteoApiUrl)
+	}
 	// if cfg.Service.OpenAQApi == "" {
 	// 	return envvarRequiredErr(openaqApiUrl)
 	// }
