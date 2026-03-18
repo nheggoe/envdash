@@ -4,6 +4,8 @@ import (
 	"context"
 	"envdash/internal/client"
 	"envdash/internal/config"
+	"envdash/internal/repository"
+	"log/slog"
 	"net/http"
 )
 
@@ -22,10 +24,11 @@ type Services struct {
 	// OpenAQ
 	// Nominatim
 	// Notification
+	Repo   *repository.FirestoreRepository
 	Health HealthService
 }
 
-func InitServices(cfg config.ServiceConfig) Services {
+func InitServices(ctx context.Context, cfg config.ServiceConfig) Services {
 
 	httpClient := &http.Client{
 		Timeout: client.DefaultTimeOut,
@@ -34,24 +37,31 @@ func InitServices(cfg config.ServiceConfig) Services {
 		},
 	}
 
+	repo, err := repository.NewFirestoreRepository(ctx, cfg.FirebaseProjectID)
+	if err != nil {
+		slog.Error("Failed to initialize repo", "err", err)
+		panic(err)
+	}
 	country := BuildCountryService(cfg.CountryAPI, httpClient)
 	currency := BuildCurrencyService(cfg.CurrencyAPI)
 	meteo := BuildMeteoService(cfg.OpenMeteoAPI)
-	health := BuildHealthService(country, currency, meteo)
+	health := BuildHealthService(country, currency, meteo, repo)
 
 	return Services{
 		Country:  country,
 		Currency: currency,
 		Meteo:    meteo,
+		Repo:     repo,
 		Health:   health,
 	}
 }
 
-func BuildHealthService(country Service, currency Service, meteo Service) HealthService {
+func BuildHealthService(country Service, currency Service, meteo Service, repo *repository.FirestoreRepository) HealthService {
 	return HealthImpl{
-		Country:  country,
-		Currency: currency,
-		Meteo:    meteo,
+		Country:          country,
+		Currency:         currency,
+		Meteo:            meteo,
+		NotificationRepo: repo,
 	}
 }
 
