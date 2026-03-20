@@ -61,9 +61,9 @@ func validateConfig(cfg Config) error {
 	if cfg.Service.OpenMeteoAPI == "" {
 		return envvarRequiredErr(openMeteoApiUrl)
 	}
-	// if cfg.Service.OpenAQAPI == "" {
-	// 	return envvarRequiredErr(openaqApiUrl)
-	// }
+	if cfg.Service.OpenAQAPI == "" {
+		return envvarRequiredErr(openaqApiUrl)
+	}
 	// if cfg.Service.NominatimAPI == "" {
 	// 	return envvarRequiredErr(nominatimApiUrl)
 	// }
