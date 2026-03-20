@@ -64,9 +64,9 @@ func validateConfig(cfg Config) error {
 	if cfg.Service.OpenAQAPI == "" {
 		return envvarRequiredErr(openaqApiUrl)
 	}
-	// if cfg.Service.NominatimAPI == "" {
-	// 	return envvarRequiredErr(nominatimApiUrl)
-	// }
+	if cfg.Service.NominatimAPI == "" {
+		return envvarRequiredErr(nominatimApiUrl)
+	}
 	if cfg.Service.CurrencyAPI == "" {
 		return envvarRequiredErr(currencyApiUrl)
 	}
