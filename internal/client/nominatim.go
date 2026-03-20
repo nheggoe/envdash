@@ -53,51 +53,54 @@ func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64
 	if query == "" {
 		return 0, 0, ErrNominatimEmptyQuery
 	}
-
 	// Respect rate limit
 	<-nominatimLimiter
+	data, err := c.fetchCoordinates(ctx, query)
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(data) == 0 {
+		return 0, 0, ErrNominatimNoResults
+	}
+	lat, err := strconv.ParseFloat(data[0].Lat, 64)
+	if err != nil {
+		return 0, 0, err
+	}
+	lon, err := strconv.ParseFloat(data[0].Lon, 64)
+	if err != nil {
+		return 0, 0, err
+	}
+	return lat, lon, nil
+}
 
+// fetchCoordinates performs the HTTP request and decodes the response
+func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string) (nominatimResponse, error) {
 	escapedQuery := url.QueryEscape(query)
 	fullURL := fmt.Sprintf("%s/search?q=%s&format=json&limit=1", c.baseURL, escapedQuery)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
 	if err != nil {
-		return 0, 0, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
+		return nil, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
 	}
 
-	// Nominatim requires a User-Agent header
 	req.Header.Set("User-Agent", "envdash-service")
 
 	res, err := c.client.Do(req)
 	if err != nil {
-		return 0, 0, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
+		return nil, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return 0, 0, fmt.Errorf("%w: status %d", ErrNominatimBadStatus, res.StatusCode)
+		return nil, fmt.Errorf("%w: status %d", ErrNominatimBadStatus, res.StatusCode)
 	}
 
 	var data nominatimResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return 0, 0, fmt.Errorf("%w: %v", ErrNominatimDecodeFailed, err)
+		return nil, fmt.Errorf("%w: %v", ErrNominatimDecodeFailed, err)
 	}
 
-	if len(data) == 0 {
-		return 0, 0, ErrNominatimNoResults
-	}
-
-	lat, err := strconv.ParseFloat(data[0].Lat, 64)
-	if err != nil {
-		return 0, 0, err
-	}
-
-	lon, err := strconv.ParseFloat(data[0].Lon, 64)
-	if err != nil {
-		return 0, 0, err
-	}
-
-	return lat, lon, nil
+	return data, nil
 }
 
 // Probe Health Check
