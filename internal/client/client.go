@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -70,6 +71,11 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 	if err != nil {
 		return nil, err
 	}
+	slog.Debug(
+		"build new request",
+		"method", req.Method,
+		"url", req.URL,
+	)
 	return c.Do(req)
 }
 
@@ -82,6 +88,12 @@ func (c *HTTPClient) Probe(ctx context.Context, name, path string) (statusCode i
 		err = fmt.Errorf("error build request for %s: %w", name, err)
 		return
 	}
+	slog.Debug(
+		"built new request",
+		"name", name,
+		"method", req.Method,
+		"url", req.URL,
+	)
 
 	res, err := c.Do(req)
 	if err != nil {

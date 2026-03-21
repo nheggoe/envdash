@@ -16,7 +16,7 @@ import (
 )
 
 func main() {
-	slog.SetLogLoggerLevel(slog.LevelInfo) // change to DEBUG when debugging
+	slog.SetLogLoggerLevel(slog.LevelDebug)
 
 	_ = godotenv.Overload()
 	cfg := config.MustLoad()
