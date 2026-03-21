@@ -19,6 +19,7 @@ type ServiceConfig struct {
 	CountryAPI   string
 	OpenMeteoAPI string
 	OpenAQAPI    string
+	OpenAQAPIKey string
 	NominatimAPI string
 	CurrencyAPI  string
 }
@@ -41,6 +42,7 @@ func MustLoad() Config {
 			CountryAPI:   countryApiUrl.get(),
 			OpenMeteoAPI: openMeteoApiUrl.get(),
 			OpenAQAPI:    openaqApiUrl.get(),
+			OpenAQAPIKey: openaqApiKey.get(),
 			NominatimAPI: nominatimApiUrl.get(),
 			CurrencyAPI:  currencyApiUrl.get(),
 		},
