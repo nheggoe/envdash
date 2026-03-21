@@ -82,12 +82,10 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 	return currency, nil
 }
 
-// Probe performs a lightweight request used by the /status endpoint.
-func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
-	res, err := c.Get(ctx, "/NOK?targets=EUR")
+func (c *CurrencyClientImpl) Status(ctx context.Context) int {
+	statusCode, err := c.Probe(ctx, "CurrencyAPI", "/NOK?targets=EUR")
 	if err != nil {
-		return http.StatusServiceUnavailable, err
+		return http.StatusInternalServerError
 	}
-	defer res.Body.Close()
-	return res.StatusCode, nil
+	return statusCode
 }

@@ -19,18 +19,15 @@ var (
 )
 
 // Nominatim allows only 1 request per second
-var nominatimLimiter = time.Tick(1 * time.Second)
+var nominatimLimiter = time.Tick(1 * time.Second) //nolint:staticcheck
 
-// NominatimClient Interface
 type NominatimClient interface {
 	Search(ctx context.Context, query string) (float64, float64, error)
 	Probe(ctx context.Context) (int, error)
 }
 
-// NominatimClientImpl Implementation
 type NominatimClientImpl struct {
-	baseURL string
-	client  *http.Client
+	HTTPClient
 }
 
 func NewNominatimClient(baseURL string) *NominatimClientImpl {
@@ -41,19 +38,17 @@ func NewNominatimClient(baseURL string) *NominatimClientImpl {
 	}
 }
 
-// API Response Struct
 type nominatimResponse []struct {
 	Lat string `json:"lat"`
 	Lon string `json:"lon"`
 }
 
-// Search Main Function
 func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64, float64, error) {
 	if query == "" {
 		return 0, 0, ErrNominatimEmptyQuery
 	}
-	// Respect rate limit
 	<-nominatimLimiter
+
 	data, err := c.fetchCoordinates(ctx, query)
 	if err != nil {
 		return 0, 0, err
@@ -61,6 +56,7 @@ func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64
 	if len(data) == 0 {
 		return 0, 0, ErrNominatimNoResults
 	}
+
 	lat, err := strconv.ParseFloat(data[0].Lat, 64)
 	if err != nil {
 		return 0, 0, err
@@ -72,19 +68,10 @@ func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64
 	return lat, lon, nil
 }
 
-// fetchCoordinates performs the HTTP request and decodes the response
 func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string) (nominatimResponse, error) {
-	escapedQuery := url.QueryEscape(query)
-	fullURL := fmt.Sprintf("%s/search?q=%s&format=json&limit=1", c.baseURL, escapedQuery)
+	path := fmt.Sprintf("/search?q=%s&format=json&limit=1", url.QueryEscape(query))
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
-	}
-
-	req.Header.Set("User-Agent", "envdash-service")
-
-	res, err := c.client.Do(req)
+	res, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
 	}
@@ -98,29 +85,13 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNominatimDecodeFailed, err)
 	}
-
 	return data, nil
 }
 
-// Probe Health Check
-func (c *NominatimClientImpl) Probe(ctx context.Context) (int, error) {
-	// Respect rate limit
-	<-nominatimLimiter
-
-	fullURL := fmt.Sprintf("%s/search?q=Oslo&format=json&limit=1", c.baseURL)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
+func (c *NominatimClientImpl) Status(ctx context.Context) int {
+	statusCode, err := c.Probe(ctx, "nominatim", "/search?q=Oslo&format=json&limit=1")
 	if err != nil {
-		return 0, err
+		return http.StatusInternalServerError
 	}
-
-	req.Header.Set("User-Agent", "envdash-service")
-
-	res, err := c.client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer res.Body.Close()
-
-	return res.StatusCode, nil
+	return statusCode
 }
