@@ -65,6 +65,7 @@ func NewHTTPClient(baseURL string, duration time.Duration, opts ...ClientOption)
 	}
 }
 
+// Get sends a GET request to the specified path relative to the base URL and returns the HTTP response.
 func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, error) {
 	url := c.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -79,6 +80,7 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 	return c.Do(req)
 }
 
+// Probe sends an HTTP GET request to the specified path and returns the status code and error, if any.
 func (c *HTTPClient) Probe(ctx context.Context, name, path string) (statusCode int, err error) {
 	path = strings.TrimSpace(path)
 	url := c.baseURL + path

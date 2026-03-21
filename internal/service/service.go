@@ -5,8 +5,6 @@ import (
 	"envdash/internal/config"
 )
 
-const maxIdleConnsPerHost = 10
-
 type Services struct {
 	// Notification
 	Health HealthService
@@ -18,7 +16,7 @@ func InitServices(cfg config.ServiceConfig) Services {
 	openAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
 	nominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
 	currencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
-	// notificatonServic
+	// notificatonService
 
 	health := NewHealthService(
 		countryClient,
@@ -26,7 +24,7 @@ func InitServices(cfg config.ServiceConfig) Services {
 		openAQClient,
 		nominatimClient,
 		currencyClient,
-		nil,
+		nil, // FIXME: replace it with the actual notification service
 	)
 
 	return Services{

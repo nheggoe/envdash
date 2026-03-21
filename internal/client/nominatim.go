@@ -19,7 +19,7 @@ var (
 )
 
 // Nominatim allows only 1 request per second
-var nominatimLimiter = time.Tick(1 * time.Second) //nolint:staticcheck
+var nominatimLimiter = time.Tick(1 * time.Second)
 
 type NominatimClient interface {
 	Search(ctx context.Context, query string) (float64, float64, error)
