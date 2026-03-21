@@ -35,10 +35,9 @@ type NominatimClientImpl struct {
 
 func NewNominatimClient(baseURL string) *NominatimClientImpl {
 	return &NominatimClientImpl{
-		baseURL: baseURL,
-		client: &http.Client{
-			Timeout: DefaultTimeOut,
-		},
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut, WithHeaders(map[string]string{
+			"User-Agent": "envdash-service",
+		})),
 	}
 }
 
