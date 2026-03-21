@@ -24,9 +24,11 @@ type OpenAQClientImpl struct {
 	HTTPClient
 }
 
-func NewOpenAQClient(baseURL string) *OpenAQClientImpl {
+func NewOpenAQClient(baseURL, apiKey string) *OpenAQClientImpl {
 	return &OpenAQClientImpl{
-		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut, WithHeaders(map[string]string{
+			"X-API-Key": apiKey,
+		})),
 	}
 }
 
@@ -99,13 +101,12 @@ func mean(values []float64) float64 {
 	return sum / float64(len(values))
 }
 
-// Probe Health Check
-func (c *OpenAQClientImpl) Probe(ctx context.Context) (int, error) {
-	res, err := c.Get(ctx, "/locations?limit=1")
+// Status returns the service status code, according to the specification,
+// return 200 if everything is ok, 500 otherwise
+func (c *OpenAQClientImpl) Status(ctx context.Context) int {
+	statusCode, err := c.Probe(ctx, "OpenAQ", "/locations?limit=1")
 	if err != nil {
-		return 0, err
+		return http.StatusInternalServerError
 	}
-	defer res.Body.Close()
-
-	return res.StatusCode, nil
+	return statusCode
 }

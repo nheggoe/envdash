@@ -27,7 +27,7 @@ type CountryClientImpl struct {
 	HTTPClient
 }
 
-func NewCountriesClient(baseURL string, c *http.Client) *CountryClientImpl {
+func NewCountriesClient(baseURL string) *CountryClientImpl {
 	return &CountryClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
 }
 
@@ -70,6 +70,12 @@ func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string)
 	return countries, nil
 }
 
-func (c *CountryClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.HTTPClient.Probe(ctx, "countries", "/alpha/no?fields=name&limit=1")
+// Status returns the service status code, according to the specification,
+// return 200 if everything is ok, 500 otherwise
+func (c *CountryClientImpl) Status(ctx context.Context) int {
+	status, err := c.Probe(ctx, "countries", "/alpha/no?fields=name&limit=1")
+	if err != nil {
+		return http.StatusInternalServerError
+	}
+	return status
 }
