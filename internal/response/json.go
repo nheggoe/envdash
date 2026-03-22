@@ -2,20 +2,15 @@ package response
 
 import (
 	"encoding/json"
-	"envdash/internal/util"
 	"log/slog"
 	"net/http"
-	"os"
-	"strings"
 )
 
 var prettyPrint bool
 
-func init() {
-	val := os.Getenv("PRETTY_PRINT")
-	prettyPrint = util.AnyMatch([]string{"enable", "true", "on"}, func(s string) bool {
-		return strings.EqualFold(s, strings.TrimSpace(val))
-	})
+// SetPrettyPrint configures JSON pretty printing. Call once at startup.
+func SetPrettyPrint(enabled bool) {
+	prettyPrint = enabled
 }
 
 // WriteJSON writes the provided data as a JSON response with the specified HTTP

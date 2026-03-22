@@ -3,12 +3,18 @@ package config
 import (
 	"errors"
 	"log"
+	"strings"
 )
 
 type Config struct {
-	Server  ServerConfig
-	Router  RouterConfig
-	Service ServiceConfig
+	Server   ServerConfig
+	Router   RouterConfig
+	Service  ServiceConfig
+	Response ResponseConfig
+}
+
+type ResponseConfig struct {
+	PrettyPrint bool
 }
 
 type ServerConfig struct {
@@ -37,6 +43,9 @@ func MustLoad() Config {
 		},
 		Router: RouterConfig{
 			Prefix: prefix.getOrDefault("/envdash/v1"),
+		},
+		Response: ResponseConfig{
+			PrettyPrint: isTruthy(prettyPrint.get()),
 		},
 		Service: ServiceConfig{
 			CountryAPI:   countryApiUrl.get(),
@@ -73,6 +82,15 @@ func validateConfig(cfg Config) error {
 		return envvarRequiredErr(currencyApiUrl)
 	}
 	return nil
+}
+
+func isTruthy(val string) bool {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "true", "on", "enable":
+		return true
+	default:
+		return false
+	}
 }
 
 func envvarRequiredErr(name envVar) error {

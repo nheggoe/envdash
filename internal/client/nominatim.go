@@ -18,9 +18,6 @@ var (
 	ErrNominatimNoResults     = fmt.Errorf("nominatim no results found")
 )
 
-// Nominatim allows only 1 request per second
-var nominatimLimiter = time.Tick(1 * time.Second)
-
 type NominatimClient interface {
 	Search(ctx context.Context, query string) (float64, float64, error)
 	Probe(ctx context.Context) (int, error)
@@ -32,9 +29,10 @@ type NominatimClientImpl struct {
 
 func NewNominatimClient(baseURL string) *NominatimClientImpl {
 	return &NominatimClientImpl{
-		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut, WithHeaders(map[string]string{
-			"User-Agent": "envdash-service",
-		})),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut,
+			WithHeaders(map[string]string{"User-Agent": "envdash-service"}),
+			WithRateLimit(1*time.Second),
+		),
 	}
 }
 
@@ -47,7 +45,6 @@ func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64
 	if query == "" {
 		return 0, 0, ErrNominatimEmptyQuery
 	}
-	<-nominatimLimiter
 
 	data, err := c.fetchCoordinates(ctx, query)
 	if err != nil {

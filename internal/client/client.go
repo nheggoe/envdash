@@ -17,33 +17,10 @@ var (
 	ErrServiceDown = errors.New("service down")
 )
 
-// headerRoundTripper wraps an http.RoundTripper and injects headers into every request.
-type headerRoundTripper struct {
-	base    http.RoundTripper
-	headers map[string]string
-}
-
-func (rt *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	for k, v := range rt.headers {
-		req.Header.Set(k, v)
-	}
-	return rt.base.RoundTrip(req)
-}
-
 // HTTPClient wraps an http.Client and provides additional functionality for interacting with a base URL.
 type HTTPClient struct {
 	*http.Client
 	baseURL string
-}
-
-// ClientOption configures an HTTPClient.
-type ClientOption func(*http.Transport) http.RoundTripper
-
-// WithHeaders wraps the transport to inject the given headers on every request.
-func WithHeaders(headers map[string]string) ClientOption {
-	return func(base *http.Transport) http.RoundTripper {
-		return &headerRoundTripper{base: base, headers: headers}
-	}
 }
 
 func NewHTTPClient(baseURL string, duration time.Duration, opts ...ClientOption) HTTPClient {
@@ -53,7 +30,7 @@ func NewHTTPClient(baseURL string, duration time.Duration, opts ...ClientOption)
 
 	var rt http.RoundTripper = transport
 	for _, opt := range opts {
-		rt = opt(transport)
+		rt = opt(rt)
 	}
 
 	return HTTPClient{

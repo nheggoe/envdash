@@ -12,6 +12,7 @@ const (
 	nominatimApiUrl envVar = "NOMINATIM_API_URL"
 	currencyApiUrl  envVar = "CURRENCY_API_URL"
 	openaqApiKey    envVar = "OPENAQ_API_KEY" //nolint:gosec // env var name, not a credential
+	prettyPrint     envVar = "PRETTY_PRINT"
 )
 
 type envVar string
