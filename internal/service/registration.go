@@ -62,7 +62,7 @@ func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (
 func (s *RegistrationImpl) GetByID(ctx context.Context, id string) (model.Registration, error) {
 	reg, err := s.repo.Get(ctx, id)
 	if err != nil {
-		return model.Registration{}, fmt.Errorf("get registration %q: %w", id, err)
+		return model.Registration{}, fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
 	return reg, nil
 }
@@ -83,14 +83,14 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 	reg.LastChange = time.Now().Format(timeFormat)
 
 	if err := s.repo.Update(ctx, id, reg); err != nil {
-		return fmt.Errorf("update registration %q: %w", id, err)
+		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
 	return nil
 }
 
 func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("delete registration %q: %w", id, err)
+		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
 	return nil
 }
