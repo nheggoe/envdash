@@ -11,9 +11,13 @@ import (
 // responds with service health
 func NewStatusHandler(prefix string, health service.HealthService) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("GET %s/status", prefix), serviceHealth(health))
-	mux.HandleFunc(fmt.Sprintf("%s/status", prefix), func(w http.ResponseWriter, r *http.Request) {
-		response.WriteError(w, http.StatusMethodNotAllowed)
+	mux.HandleFunc(fmt.Sprintf("%s/status/{$}", prefix), func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			serviceHealth(health)(w, r)
+		default:
+			response.WriteError(w, http.StatusMethodNotAllowed)
+		}
 	})
 	return mux
 }
