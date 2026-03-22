@@ -63,7 +63,7 @@ func (r *inMemoryRegistrationRepo) Delete(_ context.Context, id string) error {
 }
 
 func generateTestID() (string, error) {
-	b := make([]byte, 8)
+	b := make([]byte, 8) //nolint:mnd
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
