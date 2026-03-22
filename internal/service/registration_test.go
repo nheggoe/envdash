@@ -82,7 +82,7 @@ func TestRegistrationService_Create(t *testing.T) {
 	}{
 		{
 			name:    "valid with country",
-			reg:     model.Registration{Country: "Norway", IsoCode: "NO", Features: model.Features{Temperature: true}},
+			reg:     model.Registration{Country: "Norway", IsoCode: "NO", Features: &model.Features{Temperature: true}},
 			wantErr: nil,
 		},
 		{
