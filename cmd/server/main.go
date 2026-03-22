@@ -4,6 +4,7 @@ import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/middleware"
+	"envdash/internal/response"
 	"envdash/internal/router"
 	"envdash/internal/server"
 	"envdash/internal/service"
@@ -20,6 +21,7 @@ func main() {
 
 	_ = godotenv.Overload()
 	cfg := config.MustLoad()
+	response.SetPrettyPrint(cfg.Response.PrettyPrint)
 	services := service.InitServices(cfg.Service)
 
 	chained := middleware.Chain(
