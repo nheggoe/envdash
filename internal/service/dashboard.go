@@ -52,7 +52,6 @@ func NewDashboardService(
 	}
 }
 
-// GetDashboard builds a dashboard by combining stored config and external API data.
 func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.Dashboard, error) {
 
 	// Load stored configuration
@@ -61,13 +60,13 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		return model.Dashboard{}, fmt.Errorf("get registration: %w", err)
 	}
 
-	// Fetch country info (used for multiple features)
+	// Fetch country info once, reused for multiple features
 	country, err := s.countryClient.GetByCode(ctx, reg.IsoCode)
 	if err != nil {
 		return model.Dashboard{}, fmt.Errorf("get country data: %w", err)
 	}
 
-	// Coordinates are required for several APIs
+	// Make sure we have valid coordinates before using them
 	if len(country.LatLng) < minCoordinates {
 		return model.Dashboard{}, ErrInvalidCoordinates
 	}
@@ -75,7 +74,7 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	lat := country.LatLng[0]
 	lon := country.LatLng[1]
 
-	// Initialize response
+	// Initialize the response object
 	dashboard := model.Dashboard{
 		Country:       reg.Country,
 		IsoCode:       reg.IsoCode,
@@ -83,85 +82,129 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		LastRetrieval: time.Now().Format(timeFormat),
 	}
 
-	// Capital (use first if multiple exist)
+	// Populate different parts of the dashboard
+	s.populateCountryData(&dashboard, reg, country, lat, lon)
+	s.populateWeather(ctx, &dashboard, reg, lat, lon)
+	s.populateAirQuality(ctx, &dashboard, reg, lat, lon)
+	s.populateCurrency(ctx, &dashboard, reg, country)
+
+	return dashboard, nil
+}
+
+// populateCountryData fills in static country-related fields
+func (s *dashboardService) populateCountryData(
+	d *model.Dashboard,
+	reg model.Registration,
+	country model.Country,
+	lat, lon float64,
+) {
 	if reg.Features.Capital && len(country.Capital) > 0 {
 		capital := country.Capital[0]
-		dashboard.Features.Capital = &capital
+		d.Features.Capital = &capital
 	}
 
 	// Population
 	if reg.Features.Population {
 		pop := country.Population
-		dashboard.Features.Population = &pop
+		d.Features.Population = &pop
 	}
 
 	// Area
 	if reg.Features.Area {
 		area := country.Area
-		dashboard.Features.Area = &area
+		d.Features.Area = &area
 	}
 
-	// Coordinates
+	// Coordinates (country centroid)
 	if reg.Features.Coordinates {
-		dashboard.Features.Coordinates = &model.Coordinates{
+		d.Features.Coordinates = &model.Coordinates{
 			Latitude:  lat,
 			Longitude: lon,
 		}
 	}
+}
 
-	// Weather data (temperature and precipitation)
-	if reg.Features.Temperature || reg.Features.Precipitation {
-		temps, precs, err := s.meteoClient.GetForecast(ctx, lat, lon)
-
-		// If the API fails skips these values
-		if err == nil {
-			if reg.Features.Temperature && len(temps) > 0 {
-				avgTemp := mean(temps)
-				dashboard.Features.Temperature = &avgTemp
-			}
-
-			if reg.Features.Precipitation && len(precs) > 0 {
-				avgPrec := mean(precs)
-				dashboard.Features.Precipitation = &avgPrec
-			}
-		}
+// populateWeather fetches and aggregates temperature and precipitation
+func (s *dashboardService) populateWeather(
+	ctx context.Context,
+	d *model.Dashboard,
+	reg model.Registration,
+	lat, lon float64,
+) {
+	if !reg.Features.Temperature && !reg.Features.Precipitation {
+		return
 	}
 
-	// Air quality data
-	if reg.Features.AirQuality {
-		pm25, pm10, err := s.openAQClient.GetAirQuality(ctx, lat, lon)
-
-		level := "unknown"
-		if err == nil && pm25 >= 0 {
-			level = computeAQILevel(pm25)
-		}
-
-		dashboard.Features.AirQuality = &model.AirQuality{
-			PM25:  pm25,
-			PM10:  pm10,
-			Level: level,
-		}
+	temps, precs, err := s.meteoClient.GetForecast(ctx, lat, lon)
+	if err != nil {
+		return
 	}
 
-	// Currency conversion
-	if len(reg.Features.TargetCurrencies) > 0 && len(country.Currencies) > 0 {
-
-		// Extract base currency from the map
-		var base string
-		for code := range country.Currencies {
-			base = code
-			break
-		}
-
-		if base != "" {
-			rates, err := s.currencyClient.GetRates(ctx, base, reg.Features.TargetCurrencies...)
-			if err == nil {
-				dashboard.Features.TargetCurrencies = rates.Rates
-			}
-		}
+	// Compute average temperature
+	if reg.Features.Temperature && len(temps) > 0 {
+		avgTemp := mean(temps)
+		d.Features.Temperature = &avgTemp
 	}
 
-	return dashboard, nil
+	// Compute average precipitation
+	if reg.Features.Precipitation && len(precs) > 0 {
+		avgPrec := mean(precs)
+		d.Features.Precipitation = &avgPrec
+	}
+}
+
+// populateAirQuality fetches air quality and derives AQI level
+func (s *dashboardService) populateAirQuality(
+	ctx context.Context,
+	d *model.Dashboard,
+	reg model.Registration,
+	lat, lon float64,
+) {
+	if !reg.Features.AirQuality {
+		return
+	}
+
+	pm25, pm10, err := s.openAQClient.GetAirQuality(ctx, lat, lon)
+
+	level := "unknown"
+	if err == nil && pm25 >= 0 {
+		level = computeAQILevel(pm25)
+	}
+
+	d.Features.AirQuality = &model.AirQuality{
+		PM25:  pm25,
+		PM10:  pm10,
+		Level: level,
+	}
+}
+
+// populateCurrency converts base currency into requested target currencies
+func (s *dashboardService) populateCurrency(
+	ctx context.Context,
+	d *model.Dashboard,
+	reg model.Registration,
+	country model.Country,
+) {
+	if len(reg.Features.TargetCurrencies) == 0 || len(country.Currencies) == 0 {
+		return
+	}
+
+	var base string
+	for code := range country.Currencies {
+		base = code
+		break
+	}
+
+	if base == "" {
+		return
+	}
+
+	rates, err := s.currencyClient.GetRates(ctx, base, reg.Features.TargetCurrencies...)
+	if err != nil {
+		return
+	}
+
+	d.Features.TargetCurrencies = rates.Rates
 }
 
 // mean calculates the average of a slice of numbers.
