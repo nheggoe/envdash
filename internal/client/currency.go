@@ -27,13 +27,13 @@ type CurrencyClient interface {
 
 // CurrencyClientImpl implements CurrencyClient using the shared HTTP client.
 type CurrencyClientImpl struct {
-	http HTTPClient
+	HTTPClient
 }
 
 // NewCurrencyClient creates a new currency API client.
 func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
 	return &CurrencyClientImpl{
-		http: NewHTTPClient(baseURL, DefaultTimeOut),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut),
 	}
 }
 
@@ -56,11 +56,11 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 
 	path := fmt.Sprintf("/%s?targets=%s", base, strings.Join(targets, ","))
 
-	res, err := c.http.Get(ctx, path)
+	res, err := c.Get(ctx, path)
 	if err != nil {
 		return model.Currency{}, fmt.Errorf("currency request failed: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
 		return model.Currency{}, fmt.Errorf(
@@ -82,12 +82,10 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 	return currency, nil
 }
 
-// Probe performs a lightweight request used by the /status endpoint.
-func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
-	res, err := c.http.Get(ctx, "/NOK?targets=EUR")
+func (c *CurrencyClientImpl) Status(ctx context.Context) int {
+	statusCode, err := c.Probe(ctx, "CurrencyAPI", "/NOK?targets=EUR")
 	if err != nil {
-		return http.StatusServiceUnavailable, err
+		return http.StatusInternalServerError
 	}
-	defer func() { _ = res.Body.Close() }()
-	return res.StatusCode, nil
+	return statusCode
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -23,12 +24,12 @@ type MeteoClient interface {
 // Implementation
 
 type MeteoClientImpl struct {
-	http HTTPClient
+	HTTPClient
 }
 
 func NewMeteoClient(baseURL string) *MeteoClientImpl {
 	return &MeteoClientImpl{
-		http: NewHTTPClient(baseURL, DefaultTimeOut),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut),
 	}
 }
 
@@ -49,7 +50,7 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 		lat, lon,
 	)
 
-	res, err := c.http.Get(ctx, path)
+	res, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("meteo request failed: %w", err)
 	}
@@ -67,12 +68,13 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 	return data.Hourly.Temperature, data.Hourly.Precip, nil
 }
 
-// Probe for /status endpoint
-
-func (c *MeteoClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.http.Probe(
-		ctx,
-		"meteo",
-		"/forecast?latitude=0&longitude=0&hourly=temperature_2m",
-	)
+// Status returns the service status code, according to the specification,
+// return 200 if everything is ok, 500 otherwise
+func (c *MeteoClientImpl) Status(ctx context.Context) int {
+	code, err := c.Probe(ctx, "meteo", "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
+	if err != nil {
+		slog.Error("failed to get status code", "err", err)
+		return http.StatusInternalServerError
+	}
+	return code
 }

@@ -154,3 +154,5 @@ tmp/
 .DS_Store
 .AppleDouble
 .LSOverride
+
+http-client.private.env.json

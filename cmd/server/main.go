@@ -4,6 +4,7 @@ import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/middleware"
+	"envdash/internal/response"
 	"envdash/internal/router"
 	"envdash/internal/server"
 	"envdash/internal/service"
@@ -16,20 +17,21 @@ import (
 )
 
 func main() {
+	slog.SetLogLoggerLevel(slog.LevelDebug)
 
-	// Load the .env file
-	_ = godotenv.Load("../../.env")
-
+	_ = godotenv.Overload()
 	cfg := config.MustLoad()
 
-	services := service.InitServices(context.Background(), cfg.Service)
+	response.SetPrettyPrint(cfg.Response.PrettyPrint)
 
-	// Makes sure that the Firestore client is closed when the program stops.
+	services := service.InitServices(context.Background(), cfg.Service)
 	defer services.Repo.Close()
 
 	chained := middleware.Chain(
 		middleware.Logging,
 		middleware.Recover,
+		middleware.CleanURL,
+		middleware.Logging,
 	)
 
 	mux := chained(router.New(cfg.Router, services))

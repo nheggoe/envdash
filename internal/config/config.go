@@ -3,18 +3,18 @@ package config
 import (
 	"errors"
 	"log"
-
-	"github.com/joho/godotenv"
+	"strings"
 )
 
-func init() {
-	_ = godotenv.Overload()
+type Config struct {
+	Server   ServerConfig
+	Router   RouterConfig
+	Service  ServiceConfig
+	Response ResponseConfig
 }
 
-type Config struct {
-	Server  ServerConfig
-	Router  RouterConfig
-	Service ServiceConfig
+type ResponseConfig struct {
+	PrettyPrint bool
 }
 
 type ServerConfig struct {
@@ -24,8 +24,9 @@ type ServerConfig struct {
 type ServiceConfig struct {
 	CountryAPI        string
 	OpenMeteoAPI      string
-	OpenAQApi         string
-	NominatimApi      string
+	OpenAQAPI    string
+	OpenAQAPIKey         string
+	NominatimAPI      string
 	CurrencyAPI       string
 	FirebaseProjectID string
 }
@@ -44,11 +45,15 @@ func MustLoad() Config {
 		Router: RouterConfig{
 			Prefix: prefix.getOrDefault("/envdash/v1"),
 		},
+		Response: ResponseConfig{
+			PrettyPrint: isTruthy(prettyPrint.get()),
+		},
 		Service: ServiceConfig{
 			CountryAPI:        countryApiUrl.get(),
 			OpenMeteoAPI:      openMeteoApiUrl.get(),
-			OpenAQApi:         openaqApiUrl.get(),
-			NominatimApi:      nominatimApiUrl.get(),
+			OpenAQAPI:         openaqApiUrl.get(),
+			OpenAQAPIKey: openaqApiKey.get(),
+			NominatimAPI:      nominatimApiUrl.get(),
 			CurrencyAPI:       currencyApiUrl.get(),
 			FirebaseProjectID: firebaseProjectID.get(),
 		},
@@ -69,16 +74,25 @@ func validateConfig(cfg Config) error {
 	if cfg.Service.OpenMeteoAPI == "" {
 		return envvarRequiredErr(openMeteoApiUrl)
 	}
-	// if cfg.Service.OpenAQApi == "" {
-	// 	return envvarRequiredErr(openaqApiUrl)
-	// }
-	// if cfg.Service.NominatimApi == "" {
-	// 	return envvarRequiredErr(nominatimApiUrl)
-	// }
+	if cfg.Service.OpenAQAPI == "" {
+		return envvarRequiredErr(openaqApiUrl)
+	}
+	if cfg.Service.NominatimAPI == "" {
+		return envvarRequiredErr(nominatimApiUrl)
+	}
 	if cfg.Service.CurrencyAPI == "" {
 		return envvarRequiredErr(currencyApiUrl)
 	}
 	return nil
+}
+
+func isTruthy(val string) bool {
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "true", "on", "enable":
+		return true
+	default:
+		return false
+	}
 }
 
 func envvarRequiredErr(name envVar) error {

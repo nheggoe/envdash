@@ -4,81 +4,42 @@ import (
 	"context"
 	"envdash/internal/client"
 	"envdash/internal/config"
+	"envdash/internal/tmpdb"
 	"envdash/internal/repository"
 	"log/slog"
 	"net/http"
 )
 
-const maxIdleConnsPerHost = 10
-
-type Service interface {
-	// Status returns the service status code, according to the specification,
-	// return 200 if everything is ok, 500 otherwise
-	Status(ctx context.Context) int
-}
-
+// Services aggregates all application services, exposing them for use by other components.
 type Services struct {
-	Country  CountryService
-	Currency CurrencyService
-	Meteo    MeteoService
-	// OpenAQ
-	// Nominatim
 	// Notification
-	Repo   *repository.FirestoreRepository
-	Health HealthService
+	Health       HealthService
+	Registration RegistrationService
 }
 
+// InitServices initializes and returns all services required by the application using the provided configuration.
 func InitServices(ctx context.Context, cfg config.ServiceConfig) Services {
+	countryClient := client.NewCountriesClient(cfg.CountryAPI)
+	meteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
+	openAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
+	nominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
+	currencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
 
-	httpClient := &http.Client{
-		Timeout: client.DefaultTimeOut,
-		Transport: &http.Transport{
-			MaxIdleConnsPerHost: maxIdleConnsPerHost,
-		},
-	}
+	// notificatonService := ...
 
-	repo, err := repository.NewFirestoreRepository(ctx, cfg.FirebaseProjectID)
-	if err != nil {
-		slog.Error("Failed to initialize repo", "err", err)
-		panic(err)
-	}
-	country := BuildCountryService(cfg.CountryAPI, httpClient)
-	currency := BuildCurrencyService(cfg.CurrencyAPI)
-	meteo := BuildMeteoService(cfg.OpenMeteoAPI)
-	health := BuildHealthService(country, currency, meteo, repo)
+	health := NewHealthService(
+		countryClient,
+		meteoClient,
+		openAQClient,
+		nominatimClient,
+		currencyClient,
+		nil, // FIXME: replace it with the actual notification service
+	)
+
+	registration := NewRegistrationService(tmpdb.NewInMemoryRegistrationRepo()) // FIXME: replace it with actual DB when it is implemented
 
 	return Services{
-		Country:  country,
-		Currency: currency,
-		Meteo:    meteo,
-		Repo:     repo,
-		Health:   health,
-	}
-}
-
-func BuildHealthService(country Service, currency Service, meteo Service, repo *repository.FirestoreRepository) HealthService {
-	return HealthImpl{
-		Country:          country,
-		Currency:         currency,
-		Meteo:            meteo,
-		NotificationRepo: repo,
-	}
-}
-
-func BuildCountryService(api string, httpClient *http.Client) CountryService {
-	return CountryImpl{
-		Client: client.NewCountriesClient(api, httpClient),
-	}
-}
-
-func BuildCurrencyService(api string) CurrencyService {
-	return CurrencyImpl{
-		Client: client.NewCurrencyClient(api),
-	}
-}
-
-func BuildMeteoService(api string) MeteoService {
-	return MeteoImpl{
-		Client: client.NewMeteoClient(api),
+		Health:       health,
+		Registration: registration,
 	}
 }
