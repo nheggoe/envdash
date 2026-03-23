@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 )
 
@@ -68,13 +67,16 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 	return data.Hourly.Temperature, data.Hourly.Precip, nil
 }
 
+func (c *MeteoClientImpl) Probe(ctx context.Context) (int, error) {
+	return c.HTTPClient.Probe(ctx, "meteo", "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
+}
+
 // Status returns the service status code, according to the specification,
 // return 200 if everything is ok, 500 otherwise
 func (c *MeteoClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "meteo", "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
+	status, err := c.Probe(ctx)
 	if err != nil {
-		slog.Error("failed to get status code", "err", err)
 		return http.StatusInternalServerError
 	}
-	return code
+	return status
 }

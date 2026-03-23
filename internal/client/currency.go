@@ -82,8 +82,12 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 	return currency, nil
 }
 
+func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
+	return c.HTTPClient.Probe(ctx, "currency", "/NOK?targets=EUR")
+}
+
 func (c *CurrencyClientImpl) Status(ctx context.Context) int {
-	statusCode, err := c.Probe(ctx, "CurrencyAPI", "/NOK?targets=EUR")
+	statusCode, err := c.Probe(ctx)
 	if err != nil {
 		return http.StatusInternalServerError
 	}
