@@ -36,6 +36,7 @@ type HealthImpl struct {
 	Notification StatusChecker
 }
 
+// NewHealthService initializes a [HealthService] with the provided [StatusChecker] dependencies for various components.
 func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi, notificationService StatusChecker) HealthService {
 	return HealthImpl{
 		Country:      countryApi,
@@ -47,6 +48,7 @@ func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi
 	}
 }
 
+// ServiceHealth aggregates the health status of various services and returns a consolidated ServiceHealth structure.
 func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 	return model.ServiceHealth{
 		CountriesStatus: s.Country.Status(ctx),
