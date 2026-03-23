@@ -3,13 +3,17 @@ package service
 import (
 	"envdash/internal/client"
 	"envdash/internal/config"
+	"envdash/internal/tmpdb"
 )
 
+// Services aggregates all application services, exposing them for use by other components.
 type Services struct {
 	// Notification
-	Health HealthService
+	Health       HealthService
+	Registration RegistrationService
 }
 
+// InitServices initializes and returns all services required by the application using the provided configuration.
 func InitServices(cfg config.ServiceConfig) Services {
 	countryClient := client.NewCountriesClient(cfg.CountryAPI)
 	meteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
@@ -27,7 +31,10 @@ func InitServices(cfg config.ServiceConfig) Services {
 		nil, // FIXME: replace it with the actual notification service
 	)
 
+	registration := NewRegistrationService(tmpdb.NewInMemoryRegistrationRepo()) // FIXME: replace it with actual DB when it is implemented
+
 	return Services{
-		Health: health,
+		Health:       health,
+		Registration: registration,
 	}
 }
