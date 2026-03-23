@@ -143,7 +143,12 @@ fabric.properties
 # Build output
 bin/
 tmp/
-/.env
+
+# Firebase credentials
+**/service-account-file.json
+
+# Environment variables
+**/.env
 
 # macOS
 .DS_Store
