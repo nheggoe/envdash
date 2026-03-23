@@ -25,7 +25,6 @@ func main() {
 	response.SetPrettyPrint(cfg.Response.PrettyPrint)
 
 	services := service.InitServices(context.Background(), cfg.Service)
-	defer services.Repo.Close()
 
 	chained := middleware.Chain(
 		middleware.Logging,
