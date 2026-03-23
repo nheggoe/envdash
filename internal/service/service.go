@@ -4,7 +4,9 @@ import (
 	"context"
 	"envdash/internal/client"
 	"envdash/internal/config"
-	"envdash/internal/tmpdb"
+	"envdash/internal/repository"
+	"fmt"
+	//"log"
 )
 
 // Services aggregates all application services, exposing them for use by other components.
@@ -24,16 +26,21 @@ func InitServices(ctx context.Context, cfg config.ServiceConfig) Services {
 
 	// notificatonService := ...
 
+	repo, err := repository.NewFirestoreRepository(ctx, cfg.FirebaseProjectID)
+	if err != nil {
+		panic(fmt.Sprintf("failed to init firestore: %v", err))
+	}
+
 	health := NewHealthService(
 		countryClient,
 		meteoClient,
 		openAQClient,
 		nominatimClient,
 		currencyClient,
-		nil, // FIXME: replace it with the actual notification service
+		repo,
 	)
 
-	registration := NewRegistrationService(tmpdb.NewInMemoryRegistrationRepo()) // FIXME: replace it with actual DB when it is implemented
+	registration := NewRegistrationService(repo)
 
 	return Services{
 		Health:       health,

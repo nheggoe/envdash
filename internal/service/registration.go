@@ -5,6 +5,7 @@ import (
 	"envdash/internal/model"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 )
 
@@ -24,6 +25,11 @@ type RegistrationRepo interface {
 	Delete(ctx context.Context, id string) error
 }
 
+// NotificationRepo defines what the service needs from the notifications database.
+type NotificationRepo interface {
+	GetNotificationByEvent(ctx context.Context, event string) ([]model.Notification, error)
+}
+
 // RegistrationService defines the business logic for managing registrations.
 type RegistrationService interface {
 	Create(ctx context.Context, reg model.Registration) (model.Registration, error)
@@ -35,12 +41,28 @@ type RegistrationService interface {
 
 // RegistrationImpl is an implementation of RegistrationService, utilizing a RegistrationRepo for data persistence.
 type RegistrationImpl struct {
-	repo RegistrationRepo
+	repo         RegistrationRepo
+	notification NotificationRepo
 }
 
 // NewRegistrationService initializes a RegistrationService with the provided RegistrationRepo implementation.
-func NewRegistrationService(repo RegistrationRepo) RegistrationService {
-	return &RegistrationImpl{repo: repo}
+func NewRegistrationService(repo RegistrationRepo, note NotificationRepo) RegistrationService {
+	return &RegistrationImpl{repo: repo, notification: note}
+}
+
+// notify triggers webhook notifications for a specific event (POST, PUT, or DELETE).
+// It retrieves all registered webhooks for the given event type and sends an asynchronous HTTP POST resuest to each subscriber.
+func (s *RegistrationImpl) notify(ctx context.Context, event string, regID string) {
+	notes, err := s.notification.GetNotificationByEvent(ctx, event)
+	if err != nil {
+		return
+	}
+
+	for _, n := range notes {
+		go func(url string) {
+			http.Post(url, "application/json", nil)
+		}(n.URL)
+	}
 }
 
 // Create inserts a new registration into the repository, validating required fields, and returns the stored object or an error.
@@ -56,6 +78,7 @@ func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (
 		return model.Registration{}, fmt.Errorf("create registration: %w", err)
 	}
 
+	s.notify(ctx, "POST", id)
 	return model.Registration{
 		ID:         id,
 		LastChange: reg.LastChange,
@@ -91,6 +114,7 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 	if err := s.repo.Update(ctx, id, reg); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
+	s.notify(ctx, "PUT", id)
 	return nil
 }
 
@@ -99,5 +123,6 @@ func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
+	s.notify(ctx, "DELETE", id)
 	return nil
 }

@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// SaveRegistration stores a new registration in Firestore.
-func (r *FirestoreRepository) SaveRegistration(ctx context.Context, reg model.Registration) (string, error) {
+// Create stores a new registration in Firestore.
+func (r *FirestoreRepository) Create(ctx context.Context, reg model.Registration) (string, error) {
 	reg.LastChange = time.Now().Format("20060102 15:04")
 	// If ID is missing, generate Firestore automatic
 	docRef := r.client.Collection(collectionRegistrations).NewDoc()
@@ -24,8 +24,8 @@ func (r *FirestoreRepository) SaveRegistration(ctx context.Context, reg model.Re
 	return docRef.ID, nil
 }
 
-// GetRegistration retrieves a registration by its document ID.
-func (r *FirestoreRepository) GetRegistration(ctx context.Context, id string) (model.Registration, error) {
+// Get retrieves a registration by its document ID.
+func (r *FirestoreRepository) Get(ctx context.Context, id string) (model.Registration, error) {
 	doc, err := r.client.Collection(collectionRegistrations).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -40,8 +40,8 @@ func (r *FirestoreRepository) GetRegistration(ctx context.Context, id string) (m
 	return reg, err
 }
 
-// GetAllRegistrations retrieves all stored configurations.
-func (r *FirestoreRepository) GetAllRegistrations(ctx context.Context) ([]model.Registration, error) {
+// GetAll retrieves all stored configurations.
+func (r *FirestoreRepository) GetAll(ctx context.Context) ([]model.Registration, error) {
 	iter := r.client.Collection(collectionRegistrations).Documents(ctx)
 	defer iter.Stop()
 
@@ -69,9 +69,9 @@ func (r *FirestoreRepository) GetAllRegistrations(ctx context.Context) ([]model.
 	return results, nil
 }
 
-// UpdateRegistration preforms an atomic update of a registration.
+// Update preforms an atomic update of a registration.
 // It uses a transaction to ensure the document exists before overwriting.
-func (r *FirestoreRepository) UpdateRegistration(ctx context.Context, id string, reg model.Registration) error {
+func (r *FirestoreRepository) Update(ctx context.Context, id string, reg model.Registration) error {
 	return r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
 		docRef := r.client.Collection(collectionRegistrations).Doc(id)
 
@@ -89,9 +89,9 @@ func (r *FirestoreRepository) UpdateRegistration(ctx context.Context, id string,
 	})
 }
 
-// DeleteRegistration removes a registration but verifies its existence first
+// Delete removes a registration but verifies its existence first
 // to allow the API to return a 404 error if the ID is invalid.
-func (r *FirestoreRepository) DeleteRegistration(ctx context.Context, id string) error {
+func (r *FirestoreRepository) Delete(ctx context.Context, id string) error {
 	docRef := r.client.Collection(collectionRegistrations).Doc(id)
 	_, err := docRef.Get(ctx)
 	if err != nil {
