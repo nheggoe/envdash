@@ -2,11 +2,13 @@ package repository
 
 import (
 	"context"
+	"envdash/internal/config"
 	"errors"
-	"fmt"
+	"log"
 	"net/http"
 
 	"cloud.google.com/go/firestore"
+	"google.golang.org/api/option"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -22,32 +24,32 @@ const (
 // ErrNotFound is a sentinel error used to signal that a requested document does not exist.
 var ErrNotFound = errors.New("document not found")
 
-// FirestoreRepository wraps a Firestore client and exposes a clean,
-// domain specific API for storing and retrieving data.
-type FirestoreRepository struct {
+// Firestore wraps a Firestore client and manages its lifecycle.
+type Firestore struct {
 	client *firestore.Client
 }
 
-// NewFirestoreRepository initializes a new Firestore client using the given
-// project ID. If the client cannot be created, an error is returned.
-func NewFirestoreRepository(ctx context.Context, projectID string) (*FirestoreRepository, error) {
-	client, err := firestore.NewClient(ctx, projectID)
+// MustFirestore initializes a new Firestore client using the given
+// config. Panics if the client cannot be created.
+func MustFirestore(ctx context.Context, cfg config.DatabaseConfig) *Firestore {
+	option.WithAuthCredentialsFile(option.ServiceAccount, "service-account-file.json")
+	client, err := firestore.NewClient(ctx, cfg.FirebaseProjectID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create firestore client: %w", err)
+		log.Fatalf("failed to create firestore client: %v", err)
 	}
-	return &FirestoreRepository{client: client}, nil
+	return &Firestore{client: client}
 }
 
 // Close gracefully shuts down the Firestore client.
-func (r *FirestoreRepository) Close() error {
-	return r.client.Close()
+func (f *Firestore) Close() error {
+	return f.client.Close()
 }
 
 // Ping preforms a lightweight health check to verify Firestore connectivity.
 // In firestore, even if the "ping" document doesn't exist, a 'NotFound'
 // response proves that we can reach the database server.
-func (r *FirestoreRepository) Ping(ctx context.Context) error {
-	_, err := r.client.Collection(collectionHealth).Doc("ping").Get(ctx)
+func (f *Firestore) Ping(ctx context.Context) error {
+	_, err := f.client.Collection(collectionHealth).Doc("ping").Get(ctx)
 
 	// If the error is only that the doc is missing, the connection is actually OK.
 	if status.Code(err) == codes.NotFound {
@@ -57,10 +59,9 @@ func (r *FirestoreRepository) Ping(ctx context.Context) error {
 }
 
 // Status returns an HTTP status code based on the connection to Firestore.
-func (r *FirestoreRepository) Status(ctx context.Context) int {
-	if err := r.Ping(ctx); err != nil {
+func (f *Firestore) Status(ctx context.Context) int {
+	if err := f.Ping(ctx); err != nil {
 		return http.StatusInternalServerError
 	}
 	return http.StatusOK
-
 }

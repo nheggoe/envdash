@@ -11,6 +11,7 @@ type Config struct {
 	Router   RouterConfig
 	Service  ServiceConfig
 	Response ResponseConfig
+	Database DatabaseConfig
 }
 
 type ResponseConfig struct {
@@ -22,17 +23,20 @@ type ServerConfig struct {
 }
 
 type ServiceConfig struct {
-	CountryAPI        string
-	OpenMeteoAPI      string
-	OpenAQAPI         string
-	OpenAQAPIKey      string
-	NominatimAPI      string
-	CurrencyAPI       string
-	FirebaseProjectID string
+	CountryAPI   string
+	OpenMeteoAPI string
+	OpenAQAPI    string
+	OpenAQAPIKey string
+	NominatimAPI string
+	CurrencyAPI  string
 }
 
 type RouterConfig struct {
 	Prefix string
+}
+
+type DatabaseConfig struct {
+	FirebaseProjectID string
 }
 
 // MustLoad loads the application's configuration and panics
@@ -49,12 +53,14 @@ func MustLoad() Config {
 			PrettyPrint: isTruthy(prettyPrint.get()),
 		},
 		Service: ServiceConfig{
-			CountryAPI:        countryApiUrl.get(),
-			OpenMeteoAPI:      openMeteoApiUrl.get(),
-			OpenAQAPI:         openaqApiUrl.get(),
-			OpenAQAPIKey:      openaqApiKey.get(),
-			NominatimAPI:      nominatimApiUrl.get(),
-			CurrencyAPI:       currencyApiUrl.get(),
+			CountryAPI:   countryApiUrl.get(),
+			OpenMeteoAPI: openMeteoApiUrl.get(),
+			OpenAQAPI:    openaqApiUrl.get(),
+			OpenAQAPIKey: openaqApiKey.get(),
+			NominatimAPI: nominatimApiUrl.get(),
+			CurrencyAPI:  currencyApiUrl.get(),
+		},
+		Database: DatabaseConfig{
 			FirebaseProjectID: firebaseProjectID.get(),
 		},
 	}
@@ -79,6 +85,9 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Service.CurrencyAPI == "" {
 		return envvarRequiredErr(currencyApiUrl)
+	}
+	if cfg.Database.FirebaseProjectID == "" {
+		return envvarRequiredErr(firebaseProjectID)
 	}
 	return nil
 }

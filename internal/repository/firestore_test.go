@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"envdash/internal/config"
 	"envdash/internal/model"
 	"os"
 	"testing"
@@ -11,24 +12,24 @@ import (
 )
 
 // setupTest connects to the database based on environment variables for test purposes.
-func setupTest(t *testing.T) (*FirestoreRepository, context.Context) {
+func setupTest(t *testing.T) (*Firestore, context.Context) {
 	projectID := os.Getenv("FIREBASE_PROJECT_ID")
 	if projectID == "" {
 		t.Skip("Skipping test: FIREBASE_PROJECT_ID not set in .env")
 	}
 
 	ctx := context.Background()
-	repo, err := NewFirestoreRepository(ctx, projectID)
-	if err != nil {
-		t.Fatalf("Could not connect to Firestore: %v", err)
-	}
-	return repo, ctx
+	cfg := config.DatabaseConfig{FirebaseProjectID: projectID}
+	fs := MustFirestore(ctx, cfg)
+	return fs, ctx
 }
 
 // TestFirestore_RegistrationCRUD tests full life cycle for one registration.
 func TestFirestore_RegistrationCRUD(t *testing.T) {
-	repo, ctx := setupTest(t)
-	defer func() { _ = repo.Close() }()
+	fs, ctx := setupTest(t)
+	defer fs.Close()
+
+	repo := NewRegistrationRepo(fs)
 
 	// Test create
 	testReg := model.Registration{
@@ -94,9 +95,9 @@ func TestNewFirestore_Cache(t *testing.T) {
 
 // TestFirestore_Ping checks the connection with Firestore services.
 func TestFirestore_Ping(t *testing.T) {
-	repo, ctx := setupTest(t)
-	defer func() { _ = repo.Close() }()
+	fs, ctx := setupTest(t)
+	defer fs.Close()
 
-	err := repo.Ping(ctx)
+	err := fs.Ping(ctx)
 	assert.NoError(t, err, "Ping failed against Firestore")
 }
