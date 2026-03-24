@@ -40,7 +40,7 @@ func InitServices(ctx context.Context, cfg config.ServiceConfig) Services {
 		repo,
 	)
 
-	registration := NewRegistrationService(repo)
+	registration := NewRegistrationService(repo, repo)
 
 	return Services{
 		Health:       health,
