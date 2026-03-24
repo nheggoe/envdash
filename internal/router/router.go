@@ -11,6 +11,6 @@ import (
 func New(cfg config.RouterConfig, services service.Services) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(fmt.Sprintf("%s/status/", cfg.Prefix), handler.NewStatusHandler(cfg.Prefix, services.Health))
-	mux.Handle(fmt.Sprintf("%s/registrations/", cfg.Prefix), handler.NewRegistrationHandler(cfg.Prefix, services.Registration))
+	mux.Handle(fmt.Sprintf("%s/registrations/", cfg.Prefix), handler.NewRegistrationHandler(cfg.Prefix, services.Registration, services.Notification))
 	return mux
 }
