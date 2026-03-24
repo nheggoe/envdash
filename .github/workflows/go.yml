@@ -23,7 +23,7 @@ jobs:
       - name: Test
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          GOOGLE_APPLICATION_CREDENTIALS: service-account-file.json
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/service-account-file.json
         run: go test -v ./...
 
       - name: Vet
