@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"envdash/internal/model"
+	"errors"
 	"fmt"
 	"time"
 
@@ -48,7 +49,7 @@ func (r *FirestoreRepository) GetAll(ctx context.Context) ([]model.Registration,
 	var results []model.Registration
 	for {
 		doc, err := iter.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {

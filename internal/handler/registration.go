@@ -66,7 +66,7 @@ func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationSe
 	result, err := svc.Create(r.Context(), reg)
 	if err != nil {
 
-		//Debugging
+		// Debugging
 		slog.Error("Registration creation failed", "error", err)
 
 		if errors.Is(err, service.ErrMissingCountry) {

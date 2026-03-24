@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/grpc/codes"
@@ -18,7 +19,7 @@ const (
 	collectionHealth        = "_health"
 )
 
-// ErrNotFound is a sentinel error used to signal that a requested codument does not exist.
+// ErrNotFound is a sentinel error used to signal that a requested document does not exist.
 var ErrNotFound = errors.New("document not found")
 
 // FirestoreRepository wraps a Firestore client and exposes a clean,
@@ -58,8 +59,8 @@ func (r *FirestoreRepository) Ping(ctx context.Context) error {
 // Status returns an HTTP status code based on the connection to Firestore.
 func (r *FirestoreRepository) Status(ctx context.Context) int {
 	if err := r.Ping(ctx); err != nil {
-		return 500
+		return http.StatusInternalServerError
 	}
-	return 200
+	return http.StatusOK
 
 }

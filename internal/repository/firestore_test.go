@@ -28,7 +28,7 @@ func setupTest(t *testing.T) (*FirestoreRepository, context.Context) {
 // TestFirestore_RegistrationCRUD tests full life cycle for one registration.
 func TestFirestore_RegistrationCRUD(t *testing.T) {
 	repo, ctx := setupTest(t)
-	defer repo.Close()
+	defer func() { _ = repo.Close() }()
 
 	// Test create
 	testReg := model.Registration{
@@ -70,7 +70,7 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 // TestNewFirestore_Cache tests that the caching mechanism saves data and respects its expiration time.
 func TestNewFirestore_Cache(t *testing.T) {
 	repo, ctx := setupTest(t)
-	defer repo.Close()
+	defer func() { _ = repo.Close() }()
 
 	key := "test_cache_key"
 	data := "some_random_weather_data"
@@ -95,7 +95,7 @@ func TestNewFirestore_Cache(t *testing.T) {
 // TestFirestore_Ping checks the connection with Firestore services.
 func TestFirestore_Ping(t *testing.T) {
 	repo, ctx := setupTest(t)
-	defer repo.Close()
+	defer func() { _ = repo.Close() }()
 
 	err := repo.Ping(ctx)
 	assert.NoError(t, err, "Ping failed against Firestore")

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"envdash/internal/model"
+	"errors"
 	"fmt"
 
 	"google.golang.org/api/iterator"
@@ -28,7 +29,7 @@ func (r *FirestoreRepository) GetNotificationByEvent(ctx context.Context, event 
 	var notes []model.Notification
 	for {
 		doc, err := iter.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {
@@ -68,7 +69,7 @@ func (r *FirestoreRepository) CountWebhooks(ctx context.Context) (int, error) {
 	count := 0
 	for {
 		_, err := iter.Next()
-		if err == iterator.Done {
+		if errors.Is(err, iterator.Done) {
 			break
 		}
 		if err != nil {

@@ -60,7 +60,7 @@ func (s *RegistrationImpl) notify(ctx context.Context, event string, regID strin
 
 	for _, n := range notes {
 		go func(url string) {
-			http.Post(url, "application/json", nil)
+			_, _ = http.Post(url, "application/json", nil)
 		}(n.URL)
 	}
 }
