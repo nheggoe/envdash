@@ -40,10 +40,10 @@ type RouterConfig struct {
 func MustLoad() Config {
 	cfg := Config{
 		Server: ServerConfig{
-			Port: port.getOrDefault("8080"),
+			Port: port.lookupOrDefault("8080"),
 		},
 		Router: RouterConfig{
-			Prefix: prefix.getOrDefault("/envdash/v1"),
+			Prefix: prefix.lookupOrDefault("/envdash/v1"),
 		},
 		Response: ResponseConfig{
 			PrettyPrint: isTruthy(prettyPrint.get()),
@@ -65,9 +65,6 @@ func MustLoad() Config {
 }
 
 func validateConfig(cfg Config) error {
-	if cfg.Router.Prefix == "" {
-		return envvarRequiredErr(prefix)
-	}
 	if cfg.Service.CountryAPI == "" {
 		return envvarRequiredErr(countryApiUrl)
 	}

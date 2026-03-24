@@ -27,8 +27,8 @@ func (env envVar) get() string {
 	return os.Getenv(string(env))
 }
 
-func (env envVar) getOrDefault(defVal string) string {
-	if val := env.get(); val != "" {
+func (env envVar) lookupOrDefault(defVal string) string {
+	if val, ok := os.LookupEnv(string(env)); ok {
 		return val
 	}
 	return defVal
