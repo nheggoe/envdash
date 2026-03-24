@@ -37,7 +37,7 @@ func (r *FirestoreRepository) Get(ctx context.Context, id string) (model.Registr
 	if err = doc.DataTo(&reg); err != nil {
 		return model.Registration{}, fmt.Errorf("failed to decode registration: %w", err)
 	}
-	return reg, err
+	return reg, nil
 }
 
 // GetAll retrieves all stored configurations.

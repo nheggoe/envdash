@@ -27,15 +27,6 @@ type FirestoreRepository struct {
 	client *firestore.Client
 }
 
-// Status returns an HTTP status code based on the connection to Firestore.
-func (r *FirestoreRepository) Status(ctx context.Context) int {
-	if err := r.Ping(ctx); err != nil {
-		return 500
-	}
-	return 200
-
-}
-
 // NewFirestoreRepository initializes a new Firestore client using the given
 // project ID. If the client cannot be created, an error is returned.
 func NewFirestoreRepository(ctx context.Context, projectID string) (*FirestoreRepository, error) {
@@ -62,4 +53,13 @@ func (r *FirestoreRepository) Ping(ctx context.Context) error {
 		return nil
 	}
 	return err
+}
+
+// Status returns an HTTP status code based on the connection to Firestore.
+func (r *FirestoreRepository) Status(ctx context.Context) int {
+	if err := r.Ping(ctx); err != nil {
+		return 500
+	}
+	return 200
+
 }
