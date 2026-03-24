@@ -8,7 +8,7 @@ import (
 
 // CacheEntry defines the structure for storing temporary data in Firestore.
 type CacheEntry struct {
-	Data      interface{} `firestore:"data"`
+	Data      any `firestore:"data"`
 	ExpiresAt time.Time   `firestore:"expires_at"`
 }
 
