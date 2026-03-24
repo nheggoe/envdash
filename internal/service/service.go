@@ -11,9 +11,9 @@ import (
 
 // Services aggregates all application services, exposing them for use by other components.
 type Services struct {
-	// Notification
 	Health       HealthService
 	Registration RegistrationService
+	Notification NotificationService
 }
 
 // InitServices initializes and returns all services required by the application using the provided configuration.
