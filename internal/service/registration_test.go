@@ -69,10 +69,17 @@ func generateTestID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+// noopNotificationRepo is a test stub implementing NotificationRepo.
+type noopNotificationRepo struct{}
+
+func (n *noopNotificationRepo) GetNotificationByEvent(_ context.Context, _ string) ([]model.Notification, error) {
+	return nil, nil
+}
+
 // ==================== Tests ====================
 
 func TestRegistrationService_Create(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), &noopNotificationRepo{})
 	ctx := t.Context()
 
 	tests := []struct {
@@ -125,7 +132,7 @@ func TestRegistrationService_Create(t *testing.T) {
 }
 
 func TestRegistrationService_GetByID(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), &noopNotificationRepo{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -153,7 +160,7 @@ func TestRegistrationService_GetByID(t *testing.T) {
 }
 
 func TestRegistrationService_Update(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), &noopNotificationRepo{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -198,7 +205,7 @@ func TestRegistrationService_Update(t *testing.T) {
 }
 
 func TestRegistrationService_Delete(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), &noopNotificationRepo{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -226,7 +233,7 @@ func TestRegistrationService_Delete(t *testing.T) {
 }
 
 func TestRegistrationService_GetAll(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), &noopNotificationRepo{})
 	ctx := t.Context()
 
 	regs, err := svc.GetAll(ctx)

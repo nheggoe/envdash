@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"envdash/internal/model"
 	"envdash/internal/response"
@@ -12,10 +13,16 @@ import (
 	"testing"
 )
 
+type noopNotificationRepo struct{}
+
+func (n *noopNotificationRepo) GetNotificationByEvent(_ context.Context, _ string) ([]model.Notification, error) {
+	return nil, nil
+}
+
 func setupRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
 	repo := tmpdb.NewInMemoryRegistrationRepo()
-	svc := service.NewRegistrationService(repo)
+	svc := service.NewRegistrationService(repo, &noopNotificationRepo{})
 	return NewRegistrationHandler("", svc)
 }
 
