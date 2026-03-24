@@ -18,6 +18,8 @@ jobs:
         run: go build ./...
 
       - name: Test
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: go test -v ./...
 
       - name: Vet
