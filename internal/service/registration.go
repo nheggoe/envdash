@@ -60,7 +60,12 @@ func (s *RegistrationImpl) notify(ctx context.Context, event string, regID strin
 
 	for _, n := range notes {
 		go func(url string) {
-			_, _ = http.Post(url, "application/json", nil)
+			// #nosec G107 - The URL comes from our own Firestore database and is controlled.
+			resp, err := http.Post(url, "application/json", nil)
+			if err != nil {
+				return
+			}
+			defer func() { _ = resp.Body.Close() }()
 		}(n.URL)
 	}
 }
