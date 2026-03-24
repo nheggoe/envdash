@@ -1,12 +1,9 @@
 package service
 
 import (
-	"context"
 	"envdash/internal/client"
 	"envdash/internal/config"
 	"envdash/internal/repository"
-	"fmt"
-	// "log"
 )
 
 // Services aggregates all application services, exposing them for use by other components.
@@ -17,19 +14,14 @@ type Services struct {
 }
 
 // InitServices initializes and returns all services required by the application using the provided configuration.
-func InitServices(ctx context.Context, cfg config.ServiceConfig) Services {
+func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 	countryClient := client.NewCountriesClient(cfg.CountryAPI)
 	meteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
 	openAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
 	nominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
 	currencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
 
-	// notificatonService := ...
-
-	repo, err := repository.NewFirestoreRepository(ctx, cfg.FirebaseProjectID)
-	if err != nil {
-		panic(fmt.Sprintf("failed to init firestore: %v", err))
-	}
+	notificationService := NewNotificationService(repository.NewNotificationRepo(fs))
 
 	health := NewHealthService(
 		countryClient,
@@ -37,13 +29,15 @@ func InitServices(ctx context.Context, cfg config.ServiceConfig) Services {
 		openAQClient,
 		nominatimClient,
 		currencyClient,
-		repo,
+		fs,
+		notificationService,
 	)
 
-	registration := NewRegistrationService(repo, repo)
+	registration := NewRegistrationService(repository.NewRegistrationRepo(fs))
 
 	return Services{
 		Health:       health,
 		Registration: registration,
+		Notification: notificationService,
 	}
 }
