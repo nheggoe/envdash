@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"cloud.google.com/go/firestore"
-	"google.golang.org/api/option"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -32,7 +31,6 @@ type Firestore struct {
 // MustFirestore initializes a new Firestore client using the given
 // config. Panics if the client cannot be created.
 func MustFirestore(ctx context.Context, cfg config.DatabaseConfig) *Firestore {
-	option.WithAuthCredentialsFile(option.ServiceAccount, "service-account-file.json")
 	client, err := firestore.NewClient(ctx, cfg.FirebaseProjectID)
 	if err != nil {
 		log.Fatalf("failed to create firestore client: %v", err)
