@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 )
 
 var (
 	ErrNotificationNotFound = errors.New("notification not found")
 	ErrMissingURL           = errors.New("url is required")
 	ErrMissingEvent         = errors.New("event is required")
+	ErrBadURL               = errors.New("invalid url")
 )
 
 // Notifier is the interface for firing webhook events.
@@ -33,11 +35,18 @@ type NotificationRepo interface {
 
 // NotificationService defines the business logic for managing webhooks.
 type NotificationService interface {
+	// Notifier is the interface for firing webhook events.
+	// Any service that needs to trigger notifications depends on this.
 	Notifier
+	// Create registers a new notification and returns its unique identifier or an error if the operation fails.
 	Create(ctx context.Context, notification model.Notification) (string, error)
+	// GetByID retrieves a notification by its unique identifier. Returns the notification or an error if not found.
 	GetByID(ctx context.Context, id string) (model.Notification, error)
+	// GetAll retrieves all registered notifications from the data source. Returns a slice of notifications or an error.
 	GetAll(ctx context.Context) ([]model.Notification, error)
+	// Delete removes a notification from the data source using its unique identifier. Returns an error if the operation fails.
 	Delete(ctx context.Context, id string) error
+	// CountWebhooks returns the total number of registered webhooks or an error if the operation fails.
 	CountWebhooks(ctx context.Context) (int, error)
 }
 
@@ -82,6 +91,9 @@ func (s *NotificationImpl) Create(ctx context.Context, notification model.Notifi
 	}
 	if notification.Event == "" {
 		return "", ErrMissingEvent
+	}
+	if _, err := url.Parse(notification.URL); err != nil {
+		return "", ErrBadURL
 	}
 
 	id, err := s.repo.Create(ctx, notification)

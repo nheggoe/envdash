@@ -2,8 +2,11 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
+	"envdash/internal/model"
 	"envdash/internal/response"
 	"envdash/internal/service"
+	"errors"
 	"log/slog"
 	"net/http"
 )
@@ -19,7 +22,7 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 		case http.MethodGet:
 			listAllRegisteredWebhooks(w, r, svc)
 		case http.MethodPost:
-			// TODO registerANewWebhook
+			registerNewWebhook(w, r, svc)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -51,4 +54,31 @@ func listAllRegisteredWebhooks(w http.ResponseWriter, r *http.Request, svc servi
 	}
 
 	response.WriteJSON(w, http.StatusOK, webhooks)
+}
+
+func registerNewWebhook(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
+	var notification model.Notification
+	if err := json.NewDecoder(r.Body).Decode(&notification); err != nil {
+		response.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), DefaultTimeout)
+	defer cancel()
+
+	id, err := svc.Create(ctx, notification)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrBadURL), errors.Is(err, service.ErrMissingURL), errors.Is(err, service.ErrMissingEvent):
+			response.WriteError(w, http.StatusBadRequest, err.Error())
+		default:
+			slog.Error("failed to create new notification", "err", err)
+			response.WriteError(w, http.StatusInternalServerError)
+		}
+		return
+	}
+
+	response.WriteJSON(w, http.StatusOK, struct {
+		ID string `json:"id"`
+	}{id})
 }
