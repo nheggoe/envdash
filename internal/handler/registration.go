@@ -19,7 +19,7 @@ import (
 //   - GET PUT DELETE `/registrations/{id}`
 //
 // More on ServerMux patterns: https://pkg.go.dev/net/http#hdr-Patterns-ServeMux
-func NewRegistrationHandler(prefix string, svc service.RegistrationService, notifier service.Notifier) http.Handler {
+func NewRegistrationHandler(prefix string, svc service.RegistrationService) http.Handler {
 	if svc == nil {
 		panic("registration service cannot be nil, failed to initialize")
 	}
@@ -28,7 +28,7 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService, noti
 	mux.HandleFunc(fmt.Sprintf("%s/registrations/{$}", prefix), func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPost:
-			register(w, r, svc, notifier)
+			register(w, r, svc)
 		case http.MethodGet:
 			getAllRegistrations(w, r, svc)
 		default:
@@ -40,9 +40,9 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService, noti
 		case http.MethodGet:
 			getRegistration(w, r, svc)
 		case http.MethodPut:
-			updateRegistration(w, r, svc, notifier)
+			updateRegistration(w, r, svc)
 		case http.MethodDelete:
-			deleteRegistration(w, r, svc, notifier)
+			deleteRegistration(w, r, svc)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -51,7 +51,7 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService, noti
 }
 
 // register handles the creation of a new registration record using the provided service and writes the result as JSON.
-func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationService, notifier service.Notifier) {
+func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
 	if !isJSON(r) {
 		response.WriteError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
@@ -74,7 +74,6 @@ func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationSe
 		return
 	}
 
-	notifier.Notify(r.Context(), model.EventRegister, reg.IsoCode)
 	response.WriteJSON(w, http.StatusCreated, result)
 }
 
@@ -109,7 +108,7 @@ func getAllRegistrations(w http.ResponseWriter, r *http.Request, svc service.Reg
 
 // updateRegistration updates an existing registration by its ID using data from the request body.
 // Responds with 200 on success, 400 for bad JSON or invalid data, 404 if not found, or 500 for internal errors.
-func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService, notifier service.Notifier) {
+func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
 	if !isJSON(r) {
 		response.WriteError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
@@ -137,13 +136,12 @@ func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.Regi
 		return
 	}
 
-	notifier.Notify(r.Context(), model.EventChange, reg.IsoCode)
 	w.WriteHeader(http.StatusOK)
 }
 
 // deleteRegistration handles the deletion of a registration record by its ID.
 // Responds with 204 on success, 404 if not found, or 500 on internal errors.
-func deleteRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService, notifier service.Notifier) {
+func deleteRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
 	id := r.PathValue("id")
 
 	err := svc.Delete(r.Context(), id)
@@ -157,7 +155,6 @@ func deleteRegistration(w http.ResponseWriter, r *http.Request, svc service.Regi
 		return
 	}
 
-	notifier.Notify(r.Context(), model.EventDelete, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 

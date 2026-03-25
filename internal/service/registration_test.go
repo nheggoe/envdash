@@ -72,7 +72,7 @@ func generateTestID() (string, error) {
 // ==================== Tests ====================
 
 func TestRegistrationService_Create(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier())
 	ctx := t.Context()
 
 	tests := []struct {
@@ -125,7 +125,7 @@ func TestRegistrationService_Create(t *testing.T) {
 }
 
 func TestRegistrationService_GetByID(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier())
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -153,7 +153,7 @@ func TestRegistrationService_GetByID(t *testing.T) {
 }
 
 func TestRegistrationService_Update(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier())
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -198,7 +198,7 @@ func TestRegistrationService_Update(t *testing.T) {
 }
 
 func TestRegistrationService_Delete(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier())
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -226,7 +226,7 @@ func TestRegistrationService_Delete(t *testing.T) {
 }
 
 func TestRegistrationService_GetAll(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier())
 	ctx := t.Context()
 
 	regs, err := svc.GetAll(ctx)

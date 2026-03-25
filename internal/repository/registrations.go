@@ -5,7 +5,6 @@ import (
 	"envdash/internal/model"
 	"errors"
 	"fmt"
-	"time"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
@@ -25,7 +24,6 @@ func NewRegistrationRepo(fs *Firestore) *RegistrationRepo {
 
 // Create stores a new registration in Firestore.
 func (r *RegistrationRepo) Create(ctx context.Context, reg model.Registration) (string, error) {
-	reg.LastChange = time.Now().Format("20060102 15:04")
 	// If ID is missing, generate Firestore automatic
 	docRef := r.client.Collection(collectionRegistrations).NewDoc()
 	reg.ID = docRef.ID
@@ -94,7 +92,6 @@ func (r *RegistrationRepo) Update(ctx context.Context, id string, reg model.Regi
 			return fmt.Errorf("failed to fetch document in transaction: %w", err)
 		}
 		reg.ID = id
-		reg.LastChange = time.Now().UTC().Format("20060102 15:04")
 
 		return tx.Set(docRef, reg)
 	})

@@ -35,12 +35,13 @@ type RegistrationService interface {
 
 // RegistrationImpl is an implementation of RegistrationService, utilizing a RegistrationRepo for data persistence.
 type RegistrationImpl struct {
-	repo RegistrationRepo
+	repo     RegistrationRepo
+	notifier Notifier
 }
 
 // NewRegistrationService initializes a RegistrationService with the provided RegistrationRepo implementation.
-func NewRegistrationService(repo RegistrationRepo) RegistrationService {
-	return &RegistrationImpl{repo: repo}
+func NewRegistrationService(repo RegistrationRepo, notifier Notifier) RegistrationService {
+	return &RegistrationImpl{repo: repo, notifier: notifier}
 }
 
 // Create inserts a new registration into the repository, validating required fields, and returns the stored object or an error.
@@ -55,6 +56,8 @@ func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (
 	if err != nil {
 		return model.Registration{}, fmt.Errorf("create registration: %w", err)
 	}
+
+	s.notifier.Notify(ctx, model.EventRegister, reg.IsoCode)
 
 	return model.Registration{
 		ID:         id,
@@ -91,6 +94,8 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 	if err := s.repo.Update(ctx, id, reg); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
+
+	s.notifier.Notify(ctx, model.EventChange, reg.IsoCode)
 	return nil
 }
 
@@ -99,5 +104,7 @@ func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
+
+	s.notifier.Notify(ctx, model.EventDelete, "")
 	return nil
 }
