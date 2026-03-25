@@ -16,7 +16,7 @@ func setupRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
 	repo := tmpdb.NewInMemoryRegistrationRepo()
 	svc := service.NewRegistrationService(repo)
-	return NewRegistrationHandler("", svc)
+	return NewRegistrationHandler("", svc, service.NoopNotifier())
 }
 
 func doRequest(t *testing.T, handler http.Handler, method, path, body string) *httptest.ResponseRecorder {

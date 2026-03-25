@@ -11,6 +11,7 @@ type Config struct {
 	Router   RouterConfig
 	Service  ServiceConfig
 	Response ResponseConfig
+	Database DatabaseConfig
 }
 
 type ResponseConfig struct {
@@ -34,15 +35,19 @@ type RouterConfig struct {
 	Prefix string
 }
 
+type DatabaseConfig struct {
+	FirebaseProjectID string
+}
+
 // MustLoad loads the application's configuration and panics
 // if the loading process encounters an error.
 func MustLoad() Config {
 	cfg := Config{
 		Server: ServerConfig{
-			Port: port.getOrDefault("8080"),
+			Port: port.lookupOrDefault("8080"),
 		},
 		Router: RouterConfig{
-			Prefix: prefix.getOrDefault("/envdash/v1"),
+			Prefix: prefix.lookupOrDefault("/envdash/v1"),
 		},
 		Response: ResponseConfig{
 			PrettyPrint: isTruthy(prettyPrint.get()),
@@ -55,6 +60,9 @@ func MustLoad() Config {
 			NominatimAPI: nominatimApiUrl.get(),
 			CurrencyAPI:  currencyApiUrl.get(),
 		},
+		Database: DatabaseConfig{
+			FirebaseProjectID: firebaseProjectID.get(),
+		},
 	}
 	if err := validateConfig(cfg); err != nil {
 		log.Fatalf("err loading config: %v", err)
@@ -63,9 +71,6 @@ func MustLoad() Config {
 }
 
 func validateConfig(cfg Config) error {
-	if cfg.Router.Prefix == "" {
-		return envvarRequiredErr(prefix)
-	}
 	if cfg.Service.CountryAPI == "" {
 		return envvarRequiredErr(countryApiUrl)
 	}
@@ -80,6 +85,9 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Service.CurrencyAPI == "" {
 		return envvarRequiredErr(currencyApiUrl)
+	}
+	if cfg.Database.FirebaseProjectID == "" {
+		return envvarRequiredErr(firebaseProjectID)
 	}
 	return nil
 }

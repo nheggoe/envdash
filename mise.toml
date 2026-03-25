@@ -22,6 +22,20 @@ fi
 '''
 
 
+# ================ emulator ================
+
+# (experimental)
+[tasks.emulator]
+description = "start the Firestore emulator"
+run = 'gcloud emulators firestore start --host-port=localhost:8080'
+
+# (experimental)
+[tasks."test:emulator"]
+description = "run tests against the Firestore emulator"
+env = { FIRESTORE_EMULATOR_HOST = "localhost:8080" }
+run = 'go test ./...'
+
+
 # ================ dev ================
 
 [tasks.dev]

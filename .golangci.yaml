@@ -15,3 +15,4 @@ linters:
       exclude-functions:
         - (net/http.ResponseWriter).Write
         - (io.Closer).Close
+        - (*envdash/internal/repository.Firestore).Close

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -12,6 +13,7 @@ import (
 // correctly in Go's ServeMux.
 func CleanURL(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slog.Debug("clean-url middleware invoked")
 		if !strings.HasSuffix(r.URL.Path, "/") {
 			r.URL.Path += "/"
 		}
