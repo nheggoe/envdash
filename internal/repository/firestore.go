@@ -5,7 +5,6 @@ import (
 	"envdash/internal/config"
 	"errors"
 	"log"
-	"net/http"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/grpc/codes"
@@ -54,12 +53,4 @@ func (f *Firestore) Ping(ctx context.Context) error {
 		return nil
 	}
 	return err
-}
-
-// Status returns an HTTP status code based on the connection to Firestore.
-func (f *Firestore) Status(ctx context.Context) int {
-	if err := f.Ping(ctx); err != nil {
-		return http.StatusInternalServerError
-	}
-	return http.StatusOK
 }
