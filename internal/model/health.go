@@ -9,6 +9,7 @@ type ServiceHealth struct {
 	NominatimStatus    int           `json:"nominatim_api"`
 	CurrencyStatus     int           `json:"currency_api"`
 	NotificationStatus int           `json:"notification_db"`
+	Webhooks           int           `json:"webhooks"`
 	Version            string        `json:"version"`
 	Uptime             time.Duration `json:"uptime"`
 }
