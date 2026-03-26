@@ -7,6 +7,7 @@ import (
 	"envdash/internal/response"
 	"envdash/internal/service"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 )
@@ -33,7 +34,7 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 		case http.MethodGet:
 			// TODO retrieve a specific webhook
 		case http.MethodDelete:
-			// TODO deleteAWebhook registration
+			unregisterWebhook(w, r, svc)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -81,4 +82,22 @@ func registerNewWebhook(w http.ResponseWriter, r *http.Request, svc service.Noti
 	response.WriteJSON(w, http.StatusCreated, struct {
 		ID string `json:"id"`
 	}{id})
+}
+
+func unregisterWebhook(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
+	ctx, cancel := context.WithTimeout(r.Context(), DefaultTimeout)
+	defer cancel()
+
+	id := r.PathValue("id")
+	err := svc.Delete(ctx, id)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrNotificationNotFound):
+			response.WriteError(w, http.StatusNotFound, fmt.Sprintf("registration with id=%s not found", id))
+		default:
+			response.WriteError(w, http.StatusInternalServerError)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
