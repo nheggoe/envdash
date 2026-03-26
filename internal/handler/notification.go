@@ -42,7 +42,12 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 	return mux
 }
 
-// listAllRegisteredWebhooks retrieves and sends a JSON response containing all registered webhooks using the given service.
+// listAllRegisteredWebhooks retrieves and sends a JSON response containing all
+// registered webhooks using the given service.
+//
+// Returns:
+// http.StatusOK on success data fetch
+// http.StatusInternalServerError otherwise
 func listAllRegisteredWebhooks(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
 	ctx, cancel := context.WithTimeout(r.Context(), DefaultTimeout)
 	defer cancel()
@@ -57,6 +62,14 @@ func listAllRegisteredWebhooks(w http.ResponseWriter, r *http.Request, svc servi
 	response.WriteJSON(w, http.StatusOK, webhooks)
 }
 
+// registerNewWebhook handles incoming requests to register a new webhook and
+// persists it using the NotificationService. It decodes the request body into a
+// model.Notification and validates required fields.
+//
+// Returns:
+// http.StatusCreated on success registration with the `{id: <id>}` JSON body
+// http.StatusBadRequest for invalid requests
+// http.StatusInternalServerError otherwise
 func registerNewWebhook(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
 	var notification model.Notification
 	if err := json.NewDecoder(r.Body).Decode(&notification); err != nil {
@@ -84,6 +97,12 @@ func registerNewWebhook(w http.ResponseWriter, r *http.Request, svc service.Noti
 	}{id})
 }
 
+// unregisterWebhook removes an existing webhook by its ID
+//
+// status code:
+// http.StatusNoContent on successful deletion
+// http.StatusNotFound when the registration with said id is not found
+// http.StatusInternalServerError otherwise
 func unregisterWebhook(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
 	ctx, cancel := context.WithTimeout(r.Context(), DefaultTimeout)
 	defer cancel()
