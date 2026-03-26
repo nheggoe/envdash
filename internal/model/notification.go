@@ -14,8 +14,8 @@ const (
 	EventRegister  Event = "REGISTER"
 	EventChange    Event = "CHANGE"
 	EventDelete    Event = "DELETE"
-	EventInvoke    Event = "INVOKE"
-	EventThreshold Event = "THRESHOLD"
+	EventInvoke    Event = "INVOKE"    // FIXME currently there are no notifier for the INVOKE event
+	EventThreshold Event = "THRESHOLD" // FIXME currently there are no notifier for the THRESHOLD event
 )
 
 type ThresholdField string
