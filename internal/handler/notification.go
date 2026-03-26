@@ -78,7 +78,7 @@ func registerNewWebhook(w http.ResponseWriter, r *http.Request, svc service.Noti
 		return
 	}
 
-	response.WriteJSON(w, http.StatusOK, struct {
+	response.WriteJSON(w, http.StatusCreated, struct {
 		ID string `json:"id"`
 	}{id})
 }
