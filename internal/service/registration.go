@@ -3,12 +3,11 @@ package service
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/util"
 	"errors"
 	"fmt"
 	"time"
 )
-
-const timeFormat = "20060102 15:04" // YYYYMMDD HH:MM see https://pkg.go.dev/time#Time.Format
 
 var (
 	ErrRegistrationNotFound = errors.New("registration not found")
@@ -44,13 +43,14 @@ func NewRegistrationService(repo RegistrationRepo, notifier Notifier) Registrati
 	return &RegistrationImpl{repo: repo, notifier: notifier}
 }
 
-// Create inserts a new registration into the repository, validating required fields, and returns the stored object or an error.
+// Create inserts a new registration into the repository and triggers a
+// notification event. Returns the created registration or an error.
 func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (model.Registration, error) {
 	if reg.Country == "" && reg.IsoCode == "" {
 		return model.Registration{}, ErrMissingCountry
 	}
 
-	reg.LastChange = time.Now().Format(timeFormat)
+	reg.LastChange = util.FormatTime(time.Now())
 
 	id, err := s.repo.Create(ctx, reg)
 	if err != nil {
@@ -89,7 +89,7 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 		return ErrMissingCountry
 	}
 
-	reg.LastChange = time.Now().Format(timeFormat)
+	reg.LastChange = util.FormatTime(time.Now())
 
 	if err := s.repo.Update(ctx, id, reg); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
