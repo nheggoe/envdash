@@ -81,7 +81,7 @@ func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, coun
 	ctx = context.WithoutCancel(ctx)
 
 	for _, sub := range subscribers {
-		if strings.EqualFold(sub.CountryISOCode, countryISOCode) {
+		if sub.CountryISOCode == "" || strings.EqualFold(sub.CountryISOCode, countryISOCode) {
 			go postToSubscriber(ctx, sub, timeStamp)
 		}
 	}
