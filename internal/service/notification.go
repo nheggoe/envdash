@@ -1,14 +1,21 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"envdash/internal/model"
+	"envdash/internal/util"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 )
+
+const defaultNotificationTimeout = 5 * time.Second
 
 var (
 	ErrNotificationNotFound = errors.New("notification not found")
@@ -20,7 +27,7 @@ var (
 // Notifier is the interface for firing webhook events.
 // Any service that needs to trigger notifications depends on this.
 type Notifier interface {
-	Notify(ctx context.Context, event model.Event, country string)
+	Notify(ctx context.Context, event model.Event, country string, timeStamp time.Time)
 }
 
 // NotificationRepo defines the persistence contract for notifications.
@@ -61,31 +68,65 @@ func NewNotificationService(repo NotificationRepo) NotificationService {
 }
 
 // Notify dispatches webhook POSTs to all registered listeners matching the event and country.
-func (s *NotificationImpl) Notify(ctx context.Context, event model.Event, country string) {
-	notes, err := s.repo.GetByEvent(ctx, string(event))
+func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, countryISOCode string, timeStamp time.Time) {
+	subscribers, err := svc.repo.GetByEvent(ctx, string(event))
 	if err != nil {
-		slog.Error("failed to get notifications", "event", event, "error", err)
+		slog.Error("failed to fetch subscribers", "event", event, "error", err)
 		return
 	}
 
-	for _, n := range notes {
-		if n.Country != "" && n.Country != country {
-			continue
+	ctx = context.WithoutCancel(ctx)
+
+	for _, sub := range subscribers {
+		if strings.EqualFold(sub.CountryISOCode, countryISOCode) {
+			go postToSubscriber(ctx, sub, timeStamp)
 		}
-		go func(webhookID, url string) {
-			// #nosec G107 - The URL comes from our own Firestore database and is controlled.
-			resp, err := http.Post(url, "application/json", nil)
-			if err != nil {
-				slog.Error("webhook dispatch failed", "id", webhookID, "url", url, "error", err)
-				return
-			}
-			defer resp.Body.Close()
-		}(n.ID, n.URL)
 	}
 }
 
+type webhookPayload struct {
+	ID      string
+	Country string
+	Event   model.Event
+	Time    string
+}
+
+func toWebhookPayload(notification model.Notification, timeStamp time.Time) webhookPayload {
+	return webhookPayload{
+		ID:      notification.ID,
+		Country: notification.CountryISOCode,
+		Event:   notification.Event,
+		Time:    util.FormatTime(timeStamp),
+	}
+}
+
+func postToSubscriber(ctx context.Context, notification model.Notification, timeStamp time.Time) {
+	ctx, cancel := context.WithTimeout(ctx, defaultNotificationTimeout)
+	defer cancel()
+
+	jsonByte, err := json.Marshal(toWebhookPayload(notification, timeStamp))
+	if err != nil {
+		slog.Error("failed to marshal notification", "notification", notification, "error", err)
+		return
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, notification.URL, bytes.NewBuffer(jsonByte))
+	if err != nil {
+		slog.Error("failed to create a request", "url", notification.URL, "error", err)
+		return
+	}
+
+	client := http.DefaultClient
+	resp, err := client.Do(req)
+	if err != nil {
+		slog.Error("failed to notify subscriber", "id", notification.ID, "error", err)
+		return
+	}
+	defer resp.Body.Close()
+}
+
 // Create validates and stores a new webhook registration.
-func (s *NotificationImpl) Create(ctx context.Context, notification model.Notification) (string, error) {
+func (svc *NotificationImpl) Create(ctx context.Context, notification model.Notification) (string, error) {
 	if notification.URL == "" {
 		return "", ErrMissingURL
 	}
@@ -96,7 +137,7 @@ func (s *NotificationImpl) Create(ctx context.Context, notification model.Notifi
 		return "", ErrBadURL
 	}
 
-	id, err := s.repo.Create(ctx, notification)
+	id, err := svc.repo.Create(ctx, notification)
 	if err != nil {
 		return "", fmt.Errorf("create notification: %w", err)
 	}
@@ -104,8 +145,8 @@ func (s *NotificationImpl) Create(ctx context.Context, notification model.Notifi
 }
 
 // GetByID retrieves a notification by its ID.
-func (s *NotificationImpl) GetByID(ctx context.Context, id string) (model.Notification, error) {
-	n, err := s.repo.Get(ctx, id)
+func (svc *NotificationImpl) GetByID(ctx context.Context, id string) (model.Notification, error) {
+	n, err := svc.repo.Get(ctx, id)
 	if err != nil {
 		return model.Notification{}, fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
 	}
@@ -113,8 +154,8 @@ func (s *NotificationImpl) GetByID(ctx context.Context, id string) (model.Notifi
 }
 
 // GetAll retrieves all notification registrations.
-func (s *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, error) {
-	notes, err := s.repo.GetAll(ctx)
+func (svc *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, error) {
+	notes, err := svc.repo.GetAll(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get all notifications: %w", err)
 	}
@@ -122,16 +163,16 @@ func (s *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, er
 }
 
 // Delete removes a notification registration.
-func (s *NotificationImpl) Delete(ctx context.Context, id string) error {
-	if err := s.repo.Delete(ctx, id); err != nil {
+func (svc *NotificationImpl) Delete(ctx context.Context, id string) error {
+	if err := svc.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
 	}
 	return nil
 }
 
 // CountWebhooks returns the total number of registered webhooks.
-func (s *NotificationImpl) CountWebhooks(ctx context.Context) (int, error) {
-	return s.repo.CountWebhooks(ctx)
+func (svc *NotificationImpl) CountWebhooks(ctx context.Context) (int, error) {
+	return svc.repo.CountWebhooks(ctx)
 }
 
 // noopNotifier is used when no notification service is available.
@@ -139,7 +180,7 @@ var _ Notifier = (*noopNotifier)(nil)
 
 type noopNotifier struct{}
 
-func (n *noopNotifier) Notify(context.Context, model.Event, string) {}
+func (n *noopNotifier) Notify(context.Context, model.Event, string, time.Time) {}
 
 // NoopNotifier returns a Notifier that does nothing. Useful for testing.
 func NoopNotifier() Notifier {

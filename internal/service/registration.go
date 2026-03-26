@@ -50,14 +50,15 @@ func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (
 		return model.Registration{}, ErrMissingCountry
 	}
 
-	reg.LastChange = util.FormatTime(time.Now())
+	timeStamp := time.Now()
+	reg.LastChange = util.FormatTime(timeStamp)
 
 	id, err := s.repo.Create(ctx, reg)
 	if err != nil {
 		return model.Registration{}, fmt.Errorf("create registration: %w", err)
 	}
 
-	s.notifier.Notify(ctx, model.EventRegister, reg.IsoCode)
+	s.notifier.Notify(ctx, model.EventRegister, reg.IsoCode, timeStamp)
 
 	return model.Registration{
 		ID:         id,
@@ -89,13 +90,14 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 		return ErrMissingCountry
 	}
 
-	reg.LastChange = util.FormatTime(time.Now())
+	timeStamp := time.Now()
+	reg.LastChange = util.FormatTime(timeStamp)
 
 	if err := s.repo.Update(ctx, id, reg); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
 
-	s.notifier.Notify(ctx, model.EventChange, reg.IsoCode)
+	s.notifier.Notify(ctx, model.EventChange, reg.IsoCode, timeStamp)
 	return nil
 }
 
@@ -105,6 +107,6 @@ func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
 	}
 
-	s.notifier.Notify(ctx, model.EventDelete, "")
+	s.notifier.Notify(ctx, model.EventDelete, "", time.Now())
 	return nil
 }
