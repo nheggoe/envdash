@@ -85,10 +85,16 @@ func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, coun
 }
 
 type webhookPayload struct {
-	ID      string
-	Country string
-	Event   model.Event
-	Time    string
+	ID      string      `json:"id"`
+	Country string      `json:"country"`
+	Event   model.Event `json:"event"`
+	Time    string      `json:"time"`
+	Details *struct {
+		Field         string  `json:"field"`
+		Operator      string  `json:"operator"`
+		Threshold     float64 `json:"threshold"`
+		MeasuredValue float64 `json:"measuredValue"`
+	} `json:"details,omitempty"`
 }
 
 func toWebhookPayload(notification model.Notification, timeStamp time.Time) webhookPayload {
