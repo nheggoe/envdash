@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -19,9 +18,6 @@ const defaultNotificationTimeout = 5 * time.Second
 
 var (
 	ErrNotificationNotFound = errors.New("notification not found")
-	ErrMissingURL           = errors.New("url is required")
-	ErrMissingEvent         = errors.New("event is required")
-	ErrBadURL               = errors.New("invalid url")
 )
 
 // Notifier is the interface for firing webhook events.
@@ -136,14 +132,8 @@ func postToSubscriber(ctx context.Context, notification model.Notification, time
 
 // Create validates and stores a new webhook registration.
 func (svc *NotificationImpl) Create(ctx context.Context, notification model.Notification) (string, error) {
-	if notification.URL == "" {
-		return "", ErrMissingURL
-	}
-	if notification.Event == "" {
-		return "", ErrMissingEvent
-	}
-	if _, err := url.Parse(notification.URL); err != nil {
-		return "", ErrBadURL
+	if err := notification.Validate(); err != nil {
+		return "", err
 	}
 
 	id, err := svc.repo.Create(ctx, notification)
