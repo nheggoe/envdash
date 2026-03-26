@@ -37,6 +37,7 @@ type NotificationRepo interface {
 	GetAll(ctx context.Context) ([]model.Notification, error)
 	GetByEvent(ctx context.Context, event string) ([]model.Notification, error)
 	Delete(ctx context.Context, id string) error
+	DeleteMany(ctx context.Context, ids []string) error
 	CountWebhooks(ctx context.Context) (int, error)
 }
 
@@ -53,6 +54,8 @@ type NotificationService interface {
 	GetAll(ctx context.Context) ([]model.Notification, error)
 	// Delete removes a notification from the data source using its unique identifier. Returns an error if the operation fails.
 	Delete(ctx context.Context, id string) error
+	// DeleteMany removes multiple notifications atomically. If one id is invalid/missing, none are deleted.
+	DeleteMany(ctx context.Context, ids []string) error
 	// CountWebhooks returns the total number of registered webhooks or an error if the operation fails.
 	CountWebhooks(ctx context.Context) (int, error)
 }
@@ -172,6 +175,14 @@ func (svc *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, 
 func (svc *NotificationImpl) Delete(ctx context.Context, id string) error {
 	if err := svc.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
+	}
+	return nil
+}
+
+// DeleteMany removes notification registrations atomically.
+func (svc *NotificationImpl) DeleteMany(ctx context.Context, ids []string) error {
+	if err := svc.repo.DeleteMany(ctx, ids); err != nil {
+		return fmt.Errorf("%w: %v", ErrNotificationNotFound, err)
 	}
 	return nil
 }

@@ -24,6 +24,8 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 			listAllRegisteredWebhooks(w, r, svc)
 		case http.MethodPost:
 			registerNewWebhook(w, r, svc)
+		case http.MethodDelete:
+			unregisterWebhooks(w, r, svc)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -144,5 +146,54 @@ func unregisterWebhook(w http.ResponseWriter, r *http.Request, svc service.Notif
 		}
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type deleteNotificationsRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// unregisterWebhooks removes multiple webhooks by IDs passed in request body.
+//
+// request body:
+// {"ids":["id-1","id-2"]}
+//
+// status code:
+// http.StatusNoContent on successful deletion
+// http.StatusBadRequest for invalid request payload
+// http.StatusNotFound when at least one registration id is not found
+// http.StatusInternalServerError otherwise
+func unregisterWebhooks(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
+	var req deleteNotificationsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.WriteError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if len(req.IDs) == 0 {
+		response.WriteError(w, http.StatusBadRequest, "ids must not be empty")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), DefaultTimeout)
+	defer cancel()
+
+	for _, id := range req.IDs {
+		if id == "" {
+			response.WriteError(w, http.StatusBadRequest, "ids must not contain empty values")
+			return
+		}
+	}
+
+	err := svc.DeleteMany(ctx, req.IDs)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrNotificationNotFound):
+			response.WriteError(w, http.StatusNotFound, err.Error())
+		default:
+			response.WriteError(w, http.StatusInternalServerError)
+		}
+		return
+	}
+
 	w.WriteHeader(http.StatusNoContent)
 }
