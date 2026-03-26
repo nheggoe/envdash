@@ -32,7 +32,7 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 		_ = r.PathValue("id")
 		switch r.Method {
 		case http.MethodGet:
-			// TODO retrieve a specific webhook
+			getNotification(w, r, svc)
 		case http.MethodDelete:
 			unregisterWebhook(w, r, svc)
 		default:
@@ -95,6 +95,32 @@ func registerNewWebhook(w http.ResponseWriter, r *http.Request, svc service.Noti
 	response.WriteJSON(w, http.StatusCreated, struct {
 		ID string `json:"id"`
 	}{id})
+}
+
+// getNotification retrieves a notification by its ID and writes it as a JSON
+// response or returns an error.
+//
+// Returns:
+// http.StatusOK on success data fetch
+// http.StatusNotFound when the registration with said id is not found
+// http.StatusInternalServerError otherwise
+func getNotification(w http.ResponseWriter, r *http.Request, svc service.NotificationService) {
+	ctx, cancel := context.WithTimeout(r.Context(), DefaultTimeout)
+	defer cancel()
+
+	id := r.PathValue("id")
+	notification, err := svc.GetByID(ctx, id)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrNotificationNotFound):
+			response.WriteError(w, http.StatusNotFound, fmt.Sprintf("notification with id=%s not found", id))
+		default:
+			response.WriteError(w, http.StatusInternalServerError)
+		}
+		return
+	}
+
+	response.WriteJSON(w, http.StatusOK, notification)
 }
 
 // unregisterWebhook removes an existing webhook by its ID
