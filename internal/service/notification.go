@@ -116,7 +116,7 @@ func postToSubscriber(ctx context.Context, notification model.Notification, time
 		return
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, notification.URL, bytes.NewBuffer(jsonByte))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, notification.URL, bytes.NewReader(jsonByte))
 	if err != nil {
 		slog.Error("failed to create a request", "url", notification.URL, "error", err)
 		return
