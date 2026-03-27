@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+// ==================== stub ====================
+
 type notificationServiceStub struct {
 	notifications map[string]model.Notification
 }
@@ -65,6 +67,10 @@ func (s *notificationServiceStub) DeleteMany(_ context.Context, ids []string) er
 func (s *notificationServiceStub) CountWebhooks(context.Context) (int, error) {
 	return 0, nil
 }
+
+var _ service.NotificationService = (*notificationServiceStub)(nil) // compiler interface satisfaction check
+
+// ==================== tests ====================
 
 func TestBatchDeleteNotifications(t *testing.T) {
 	tests := []struct {
@@ -172,5 +178,3 @@ func TestDeleteNotificationByID(t *testing.T) {
 		t.Fatal("expected id-1 to be deleted")
 	}
 }
-
-var _ service.NotificationService = (*notificationServiceStub)(nil)
