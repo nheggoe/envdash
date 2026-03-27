@@ -4,7 +4,10 @@ import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/model"
+	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -13,15 +16,55 @@ import (
 
 // setupTest connects to the database based on environment variables for test purposes.
 func setupTest(t *testing.T) (*Firestore, context.Context) {
+	t.Helper()
+
 	projectID := os.Getenv("FIREBASE_PROJECT_ID")
 	if projectID == "" {
 		t.Skip("Skipping test: FIREBASE_PROJECT_ID not set in .env")
 	}
+	ensureCredentialsPath(t)
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+
 	cfg := config.DatabaseConfig{FirebaseProjectID: projectID}
 	fs := MustFirestore(ctx, cfg)
 	return fs, ctx
+}
+
+func ensureCredentialsPath(t *testing.T) {
+	t.Helper()
+
+	credentialsPath := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
+	if credentialsPath == "" {
+		t.Skip("Skipping test: GOOGLE_APPLICATION_CREDENTIALS not set in .env")
+	}
+
+	if filepath.IsAbs(credentialsPath) {
+		if _, err := os.Stat(credentialsPath); err != nil {
+			t.Skipf("Skipping test: credentials file not found at %q", credentialsPath)
+		}
+		return
+	}
+
+	root, err := projectRoot()
+	if err != nil {
+		t.Fatalf("failed to resolve project root: %v", err)
+	}
+
+	absolutePath := filepath.Join(root, credentialsPath)
+	if _, err := os.Stat(absolutePath); err != nil {
+		t.Skipf("Skipping test: credentials file not found at %q", absolutePath)
+	}
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", absolutePath)
+}
+
+func projectRoot() (string, error) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		return "", fmt.Errorf("runtime.Caller(0) failed")
+	}
+	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..")), nil
 }
 
 // TestFirestore_RegistrationCRUD tests full life cycle for one registration.
