@@ -16,11 +16,12 @@ import (
 
 // setupTest connects to the database based on environment variables for test purposes.
 func setupTest(t *testing.T) (*Firestore, context.Context) {
+	const FirebaseProjectID = "FIREBASE_PROJECT_ID"
 	t.Helper()
 
-	projectID := os.Getenv("FIREBASE_PROJECT_ID")
+	projectID := os.Getenv(FirebaseProjectID)
 	if projectID == "" {
-		t.Skip("Skipping test: FIREBASE_PROJECT_ID not set in .env")
+		t.Skip("Skipping test: " + FirebaseProjectID + " not set in .env")
 	}
 	ensureCredentialsPath(t)
 
@@ -33,11 +34,12 @@ func setupTest(t *testing.T) (*Firestore, context.Context) {
 }
 
 func ensureCredentialsPath(t *testing.T) {
+	const GoogleApplicationCredentials = "GOOGLE_APPLICATION_CREDENTIALS"
 	t.Helper()
 
-	credentialsPath := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
+	credentialsPath := os.Getenv(GoogleApplicationCredentials)
 	if credentialsPath == "" {
-		t.Skip("Skipping test: GOOGLE_APPLICATION_CREDENTIALS not set in .env")
+		t.Skip("Skipping test: " + GoogleApplicationCredentials + " not set in .env")
 	}
 
 	if filepath.IsAbs(credentialsPath) {
@@ -56,7 +58,7 @@ func ensureCredentialsPath(t *testing.T) {
 	if _, err := os.Stat(absolutePath); err != nil {
 		t.Skipf("Skipping test: credentials file not found at %q", absolutePath)
 	}
-	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", absolutePath)
+	t.Setenv(GoogleApplicationCredentials, absolutePath)
 }
 
 func projectRoot() (string, error) {
