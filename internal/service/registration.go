@@ -7,12 +7,14 @@ import (
 	"envdash/internal/util"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
 var (
 	ErrRegistrationNotFound = errors.New("registration not found")
 	ErrMissingCountry       = errors.New("country or isoCode is required")
+	ErrCountryMismatch      = errors.New("country and isoCode do not match")
 )
 
 // RegistrationService defines the business logic for managing registrations.
@@ -21,30 +23,74 @@ type RegistrationService interface {
 	GetByID(ctx context.Context, id string) (model.Registration, error)
 	GetAll(ctx context.Context) ([]model.Registration, error)
 	Set(ctx context.Context, id string, reg model.Registration) error
-	Update(ctx context.Context, id string, reg model.Registration) error
+	Update(ctx context.Context, id string, fields map[string]any) error
 	Delete(ctx context.Context, id string) error
+}
+
+// CountryResolver resolves country information for validation.
+type CountryResolver interface {
+	GetByCode(ctx context.Context, code string) (model.Country, error)
+	GetByName(ctx context.Context, name string) (model.Country, error)
 }
 
 // RegistrationImpl is an implementation of RegistrationService, utilizing a RegistrationRepo for data persistence.
 type RegistrationImpl struct {
-	repo     repo.RegistrationRepo
-	notifier Notifier
+	repo      repo.RegistrationRepo
+	notifier  Notifier
+	countries CountryResolver
 }
 
+// Set replaces an entire registration by ID. The document must already exist.
+//
+// Returns:
+// ErrRegistrationNotFound if the ID does not exist, or
+// ErrMissingCountry if neither country nor isoCode is provided.
 func (s *RegistrationImpl) Set(ctx context.Context, id string, reg model.Registration) error {
-	panic("implement me")
+	if err := s.validateCountry(ctx, reg.Country, reg.IsoCode); err != nil {
+		return err
+	}
+
+	reg.LastChange = util.FormatTime(time.Now())
+
+	if err := s.repo.Set(ctx, id, reg); err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
+		}
+		return fmt.Errorf("set registration %q: %w", id, err)
+	}
+
+	s.notifier.Notify(ctx, model.EventChange, reg.IsoCode, time.Now())
+	return nil
 }
 
 // NewRegistrationService initializes a RegistrationService with the provided RegistrationRepo implementation.
-func NewRegistrationService(repo repo.RegistrationRepo, notifier Notifier) RegistrationService {
-	return &RegistrationImpl{repo: repo, notifier: notifier}
+func NewRegistrationService(repo repo.RegistrationRepo, notifier Notifier, countries CountryResolver) RegistrationService {
+	return &RegistrationImpl{repo: repo, notifier: notifier, countries: countries}
+}
+
+// validateCountry checks that the country/isoCode pair is valid.
+// If both are provided, verifies they match via the countries API.
+func (s *RegistrationImpl) validateCountry(ctx context.Context, country, isoCode string) error {
+	if country == "" && isoCode == "" {
+		return ErrMissingCountry
+	}
+	if country != "" && isoCode != "" {
+		resolved, err := s.countries.GetByCode(ctx, isoCode)
+		if err != nil {
+			return fmt.Errorf("validate country: %w", err)
+		}
+		if !strings.EqualFold(resolved.Name.Common, country) {
+			return fmt.Errorf("%w: %q is not %q", ErrCountryMismatch, country, isoCode)
+		}
+	}
+	return nil
 }
 
 // Create inserts a new registration into the repository and triggers a
 // notification event. Returns the created registration or an error.
 func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (model.Registration, error) {
-	if reg.Country == "" && reg.IsoCode == "" {
-		return model.Registration{}, ErrMissingCountry
+	if err := s.validateCountry(ctx, reg.Country, reg.IsoCode); err != nil {
+		return model.Registration{}, err
 	}
 
 	timeStamp := time.Now()
@@ -84,23 +130,32 @@ func (s *RegistrationImpl) GetAll(ctx context.Context) ([]model.Registration, er
 	return regs, nil
 }
 
-// Update modifies an existing registration by ID. Returns an error if the record is not found or the input is invalid.
-func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Registration) error {
-	if reg.Country == "" && reg.IsoCode == "" {
-		return ErrMissingCountry
+// Update partially modifies an existing registration by ID.
+// Only the fields present in the map are updated.
+// If only one of country/isoCode is provided, the other is cleared
+// to prevent stale mismatches.
+func (s *RegistrationImpl) Update(ctx context.Context, id string, fields map[string]any) error {
+	_, hasCountry := fields["country"]
+	_, hasIsoCode := fields["isoCode"]
+
+	if hasCountry && !hasIsoCode {
+		fields["isoCode"] = ""
+	}
+	if hasIsoCode && !hasCountry {
+		fields["country"] = ""
 	}
 
-	timeStamp := time.Now()
-	reg.LastChange = util.FormatTime(timeStamp)
+	fields["lastChange"] = util.FormatTime(time.Now())
 
-	if err := s.repo.Update(ctx, id, reg); err != nil {
+	if err := s.repo.Update(ctx, id, fields); err != nil {
 		if errors.Is(err, repo.ErrNotFound) {
 			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
 		}
 		return fmt.Errorf("update registration %q: %w", id, err)
 	}
 
-	s.notifier.Notify(ctx, model.EventChange, reg.IsoCode, timeStamp)
+	isoCode, _ := fields["isoCode"].(string)
+	s.notifier.Notify(ctx, model.EventChange, isoCode, time.Now())
 	return nil
 }
 

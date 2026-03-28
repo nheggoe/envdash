@@ -98,23 +98,23 @@ func (r *RegistrationRepo) GetAll(ctx context.Context) ([]model.Registration, er
 	return results, nil
 }
 
-// Update preforms an atomic update of a registration.
-// It uses a transaction to ensure the document exists before overwriting.
-func (r *RegistrationRepo) Update(ctx context.Context, id string, reg model.Registration) error {
-	return r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
-		docRef := r.client.Collection(collectionRegistrations).Doc(id)
+// Update performs a partial update of a registration.
+// Only the fields present in the map are modified. The document must exist.
+func (r *RegistrationRepo) Update(ctx context.Context, id string, fields map[string]any) error {
+	updates := make([]firestore.Update, 0, len(fields))
+	for k, v := range fields {
+		updates = append(updates, firestore.Update{Path: k, Value: v})
+	}
 
-		_, err := tx.Get(docRef)
-		if err != nil {
-			if status.Code(err) == codes.NotFound {
-				return repo.ErrNotFound
-			}
-			return fmt.Errorf("failed to fetch document in transaction: %w", err)
+	docRef := r.client.Collection(collectionRegistrations).Doc(id)
+	_, err := docRef.Update(ctx, updates)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return repo.ErrNotFound
 		}
-		reg.ID = id
-
-		return tx.Set(docRef, reg)
-	})
+		return fmt.Errorf("failed to update registration: %w", err)
+	}
+	return nil
 }
 
 // Delete removes a registration but verifies its existence first

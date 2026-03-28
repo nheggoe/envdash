@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"slices"
 	"strings"
@@ -26,6 +27,19 @@ func (s StubCountryClient) GetByCode(ctx context.Context, code string) (_ model.
 		panic("illegal state")
 	}
 	return countries[0], nil
+}
+
+func (s StubCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
+	all, err := s.GetByCodeBatch(ctx, "no", "se", "nl")
+	if err != nil {
+		return model.Country{}, err
+	}
+	for _, c := range all {
+		if strings.EqualFold(c.Name.Common, name) {
+			return c, nil
+		}
+	}
+	return model.Country{}, fmt.Errorf("country not found: %q", name)
 }
 
 func (s StubCountryClient) GetByCodeBatch(ctx context.Context, codes ...string) (_ []model.Country, err error) {
@@ -68,6 +82,7 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 				Name: struct {
 					Common string `json:"common"`
 				}{Common: "Sweden"},
+				CCA2:       "SE",
 				LatLng:     []float64{62, 15},
 				Capital:    []string{"Stockholm"},
 				Population: 10353442,
@@ -80,6 +95,7 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 				Name: struct {
 					Common string `json:"common"`
 				}{Common: "Norway"},
+				CCA2:       "NO",
 				LatLng:     []float64{62.0, 10.0},
 				Capital:    []string{"Oslo"},
 				Population: 5379475,

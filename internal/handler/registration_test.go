@@ -9,6 +9,7 @@ import (
 	"envdash/internal/repo"
 	"envdash/internal/response"
 	"envdash/internal/service"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,9 +22,13 @@ type inMemoryRegistrationRepo struct {
 	data map[string]model.Registration
 }
 
-func (r *inMemoryRegistrationRepo) Set(ctx context.Context, id string, reg model.Registration) error {
-	// TODO implement me
-	panic("implement me")
+func (r *inMemoryRegistrationRepo) Set(_ context.Context, id string, reg model.Registration) error {
+	if _, ok := r.data[id]; !ok {
+		return repo.ErrNotFound
+	}
+	reg.ID = id
+	r.data[id] = reg
+	return nil
 }
 
 func newInMemoryRegistrationRepo() *inMemoryRegistrationRepo {
@@ -56,11 +61,17 @@ func (r *inMemoryRegistrationRepo) GetAll(_ context.Context) ([]model.Registrati
 	return regs, nil
 }
 
-func (r *inMemoryRegistrationRepo) Update(_ context.Context, id string, reg model.Registration) error {
-	if _, ok := r.data[id]; !ok {
+func (r *inMemoryRegistrationRepo) Update(_ context.Context, id string, fields map[string]any) error {
+	reg, ok := r.data[id]
+	if !ok {
 		return repo.ErrNotFound
 	}
-	reg.ID = id
+	if v, exists := fields["country"]; exists {
+		reg.Country, _ = v.(string)
+	}
+	if v, exists := fields["isoCode"]; exists {
+		reg.IsoCode, _ = v.(string)
+	}
 	r.data[id] = reg
 	return nil
 }
@@ -83,12 +94,46 @@ func generateTestID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+type stubCountryResolver struct{}
+
+func (r *stubCountryResolver) GetByCode(_ context.Context, code string) (model.Country, error) {
+	countries := map[string]model.Country{
+		"NO": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Norway"}, CCA2: "NO"},
+		"SE": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Sweden"}, CCA2: "SE"},
+	}
+	c, ok := countries[code]
+	if !ok {
+		return model.Country{}, errors.New("country not found")
+	}
+	return c, nil
+}
+
+func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.Country, error) {
+	countries := map[string]model.Country{
+		"Norway": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Norway"}, CCA2: "NO"},
+		"Sweden": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Sweden"}, CCA2: "SE"},
+	}
+	c, ok := countries[name]
+	if !ok {
+		return model.Country{}, errors.New("country not found")
+	}
+	return c, nil
+}
+
 // ==================== test ====================
 
 func setupRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
 	inMemoryRepo := newInMemoryRegistrationRepo()
-	svc := service.NewRegistrationService(inMemoryRepo, service.NoopNotifier())
+	svc := service.NewRegistrationService(inMemoryRepo, service.NoopNotifier(), &stubCountryResolver{})
 	return NewRegistrationHandler("", svc)
 }
 

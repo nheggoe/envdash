@@ -54,7 +54,7 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 		case http.MethodPut:
 			replaceRegistrationByID(ctx, w, svc, decodeJSON[model.Registration](r), id)
 		case http.MethodPatch:
-			updateRegistrationByID(ctx, w, svc, decodeJSON[model.Registration](r), id)
+			updateRegistrationByID(ctx, w, svc, decodeJSON[model.RegistrationPatch](r), id)
 		case http.MethodDelete:
 			deleteRegistrationByID(ctx, w, svc, id)
 		default:
@@ -129,7 +129,7 @@ func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc ser
 
 	reg := dec.result
 
-	if err := svc.Update(ctx, id, reg); err != nil {
+	if err := svc.Set(ctx, id, reg); err != nil {
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
@@ -137,7 +137,7 @@ func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc ser
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 		default:
 			slog.Error(
-				"failed to update registration",
+				"failed to replace registration",
 				"id", id,
 				"err", err,
 			)
@@ -149,21 +149,24 @@ func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc ser
 	w.WriteHeader(http.StatusOK)
 }
 
-func updateRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[model.Registration], id string) {
+func updateRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[model.RegistrationPatch], id string) {
 	if err, ok := errors.AsType[*decodeError](dec.err); ok {
 		response.WriteError(w, err.statusCode, err.message)
 		return
 	}
 
-	_ = dec.result
+	fields := dec.result.ToFields()
+	if len(fields) == 0 {
+		response.WriteError(w, http.StatusBadRequest, "no fields to update")
+		return
+	}
 
-	_, err := svc.GetByID(ctx, id)
-	if err != nil {
+	if err := svc.Update(ctx, id, fields); err != nil {
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, err.Error())
 		default:
-			slog.Error("failed to retrieve by id", "id", id, "err", err)
+			slog.Error("failed to update registration", "id", id, "err", err)
 			response.WriteError(w, http.StatusInternalServerError)
 		}
 		return

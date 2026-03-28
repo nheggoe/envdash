@@ -98,8 +98,7 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 	assert.Equal(t, id, retrieved.ID)
 
 	// Test update
-	retrieved.Country = "UpdatedCountry"
-	err = fsRegRepo.Update(ctx, id, retrieved)
+	err = fsRegRepo.Update(ctx, id, map[string]any{"country": "UpdatedCountry"})
 	assert.NoError(t, err)
 
 	updated, _ := fsRegRepo.Get(ctx, id)

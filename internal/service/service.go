@@ -33,7 +33,7 @@ func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 		notificationService,
 	)
 
-	registration := NewRegistrationService(firestore.NewRegistrationRepo(fs), notificationService)
+	registration := NewRegistrationService(firestore.NewRegistrationRepo(fs), notificationService, countryClient)
 
 	return Services{
 		Health:       health,
