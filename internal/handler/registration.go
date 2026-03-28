@@ -12,11 +12,15 @@ import (
 	"strings"
 )
 
+var (
+	ErrContentTypeNotJSON = errors.New("Content-Type must be application/json")
+)
+
 // NewRegistrationHandler creates an HTTP handler for managing registration endpoints.
 //
 // # Paths
-//   - GET POST `/registrations/`
-//   - GET PUT DELETE `/registrations/{id}`
+//   - `/registrations/`
+//   - `/registrations/{id}`
 //
 // More on ServerMux patterns: https://pkg.go.dev/net/http#hdr-Patterns-ServeMux
 func NewRegistrationHandler(prefix string, svc service.RegistrationService) http.Handler {
@@ -31,6 +35,9 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 			register(w, r, svc)
 		case http.MethodGet:
 			getAllRegistrations(w, r, svc)
+		case http.MethodHead:
+			slog.Warn("missing implementation for /registrations -X HEAD")
+			http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -40,6 +47,8 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 		case http.MethodGet:
 			getRegistration(w, r, svc)
 		case http.MethodPut:
+			replaceRegistration(w, r, svc)
+		case http.MethodPatch:
 			updateRegistration(w, r, svc)
 		case http.MethodDelete:
 			deleteRegistration(w, r, svc)
@@ -53,7 +62,7 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 // register handles the creation of a new registration record using the provided service and writes the result as JSON.
 func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
 	if !isJSON(r) {
-		response.WriteError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		response.WriteError(w, http.StatusUnsupportedMediaType, ErrContentTypeNotJSON.Error())
 		return
 	}
 
@@ -65,12 +74,13 @@ func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationSe
 
 	result, err := svc.Create(r.Context(), reg)
 	if err != nil {
-		slog.Error("Registration creation failed", "error", err)
-		if errors.Is(err, service.ErrMissingCountry) {
+		switch {
+		case errors.Is(err, service.ErrMissingCountry):
 			response.WriteError(w, http.StatusBadRequest, err.Error())
-			return
+		default:
+			slog.Error("Registration creation failed", "error", err)
+			response.WriteError(w, http.StatusInternalServerError)
 		}
-		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 
@@ -83,11 +93,12 @@ func getRegistration(w http.ResponseWriter, r *http.Request, svc service.Registr
 
 	reg, err := svc.GetByID(r.Context(), id)
 	if err != nil {
-		if errors.Is(err, service.ErrRegistrationNotFound) {
+		switch {
+		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
-			return
+		default:
+			response.WriteError(w, http.StatusInternalServerError)
 		}
-		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 
@@ -106,11 +117,11 @@ func getAllRegistrations(w http.ResponseWriter, r *http.Request, svc service.Reg
 	response.WriteJSON(w, http.StatusOK, regs)
 }
 
-// updateRegistration updates an existing registration by its ID using data from the request body.
+// replaceRegistration updates an existing registration by its ID using data from the request body.
 // Responds with 200 on success, 400 for bad JSON or invalid data, 404 if not found, or 500 for internal errors.
-func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
+func replaceRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
 	if !isJSON(r) {
-		response.WriteError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		response.WriteError(w, http.StatusUnsupportedMediaType, ErrContentTypeNotJSON.Error())
 		return
 	}
 
@@ -124,19 +135,34 @@ func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.Regi
 
 	err := svc.Update(r.Context(), id, reg)
 	if err != nil {
-		if errors.Is(err, service.ErrRegistrationNotFound) {
+		switch {
+		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
-			return
-		}
-		if errors.Is(err, service.ErrMissingCountry) {
+		case errors.Is(err, service.ErrMissingCountry):
 			response.WriteError(w, http.StatusBadRequest, err.Error())
-			return
+		default:
+			slog.Error(
+				"failed to update registration",
+				"id", id,
+				"err", err,
+			)
+			response.WriteError(w, http.StatusInternalServerError)
 		}
-		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
+	if !isJSON(r) {
+		response.WriteError(w, http.StatusUnsupportedMediaType, ErrContentTypeNotJSON.Error())
+		return
+	}
+
+	_ = r.PathValue("id")
+
+	// TODO
 }
 
 // deleteRegistration handles the deletion of a registration record by its ID.
@@ -146,12 +172,17 @@ func deleteRegistration(w http.ResponseWriter, r *http.Request, svc service.Regi
 
 	err := svc.Delete(r.Context(), id)
 	if err != nil {
-		if errors.Is(err, service.ErrRegistrationNotFound) {
+		switch {
+		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
-			return
+		default:
+			slog.Error(
+				"failed to delete registration",
+				"id", id,
+				"err", err,
+			)
+			response.WriteError(w, http.StatusInternalServerError)
 		}
-		response.WriteError(w, http.StatusInternalServerError)
-		slog.Debug("deleteRegistration", "err", err)
 		return
 	}
 
