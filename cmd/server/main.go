@@ -34,6 +34,7 @@ func main() {
 	services := service.InitServices(cfg.Service, fs)
 
 	chained := middleware.Chain(
+		middleware.SetRequestID,
 		middleware.Logging,
 		middleware.CleanURL,
 		middleware.Recover,
