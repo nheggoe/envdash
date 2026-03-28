@@ -33,7 +33,7 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 		case http.MethodPost:
 			register(ctx, w, svc, decodeJSON[model.Registration](r))
 		case http.MethodGet:
-			getAllRegistrations(ctx, w, r, svc)
+			getAllRegistrations(ctx, w, svc)
 		case http.MethodHead:
 			slog.Warn("missing implementation for /registrations -X HEAD")
 			http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
@@ -109,8 +109,8 @@ func getRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service
 
 // getAllRegistrations retrieves all registration records using the provided service and writes them as a JSON response.
 // Responds with 200 on success or 500 on internal errors.
-func getAllRegistrations(ctx context.Context, w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
-	regs, err := svc.GetAll(r.Context())
+func getAllRegistrations(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService) {
+	regs, err := svc.GetAll(ctx)
 	if err != nil {
 		response.WriteError(w, http.StatusInternalServerError)
 		return
