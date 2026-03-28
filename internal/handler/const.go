@@ -8,4 +8,4 @@ const (
 	EndpointStatus       = "/status"
 )
 
-const DefaultTimeout = 5 * time.Second
+const defaultTimeout = 5 * time.Second

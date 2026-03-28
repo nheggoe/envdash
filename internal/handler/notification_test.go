@@ -90,7 +90,7 @@ func TestBatchDeleteNotifications(t *testing.T) {
 			name:            "invalid json",
 			body:            `{`,
 			wantStatus:      http.StatusBadRequest,
-			wantMessagePart: "invalid JSON body",
+			wantMessagePart: "unexpected EOF",
 			remainingIDs:    []string{"id-1", "id-2", "id-3"},
 		},
 		{
