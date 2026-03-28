@@ -3,6 +3,7 @@ package firestore
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"errors"
 	"fmt"
 
@@ -15,6 +16,25 @@ import (
 // RegistrationRepo handles persistence for registration documents.
 type RegistrationRepo struct {
 	client *firestore.Client
+}
+
+// Set updates an existing registration in Firestore within a transaction,
+// ensuring the document exists before modification.
+func (r *RegistrationRepo) Set(ctx context.Context, id string, reg model.Registration) error {
+	return r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		docRef := r.client.Collection(collectionRegistrations).Doc(id)
+
+		_, err := tx.Get(docRef)
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return repo.ErrNotFound
+			}
+			return fmt.Errorf("failed to fetch document in transaction: %w", err)
+		}
+		reg.ID = id
+
+		return tx.Set(docRef, reg)
+	})
 }
 
 // NewRegistrationRepo creates a new RegistrationRepo backed by the given Firestore instance.
@@ -38,7 +58,7 @@ func (r *RegistrationRepo) Get(ctx context.Context, id string) (model.Registrati
 	doc, err := r.client.Collection(collectionRegistrations).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return model.Registration{}, ErrNotFound
+			return model.Registration{}, repo.ErrNotFound
 		}
 		return model.Registration{}, err
 	}
@@ -87,7 +107,7 @@ func (r *RegistrationRepo) Update(ctx context.Context, id string, reg model.Regi
 		_, err := tx.Get(docRef)
 		if err != nil {
 			if status.Code(err) == codes.NotFound {
-				return ErrNotFound
+				return repo.ErrNotFound
 			}
 			return fmt.Errorf("failed to fetch document in transaction: %w", err)
 		}
@@ -104,7 +124,7 @@ func (r *RegistrationRepo) Delete(ctx context.Context, id string) error {
 	_, err := docRef.Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return ErrNotFound
+			return repo.ErrNotFound
 		}
 		return fmt.Errorf("failed to verify document existence: %w", err)
 	}

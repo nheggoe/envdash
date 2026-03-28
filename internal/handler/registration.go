@@ -1,19 +1,13 @@
 package handler
 
 import (
-	"encoding/json"
+	"context"
 	"envdash/internal/model"
 	"envdash/internal/response"
 	"envdash/internal/service"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
-)
-
-var (
-	ErrContentTypeNotJSON = errors.New("Content-Type must be application/json")
 )
 
 // NewRegistrationHandler creates an HTTP handler for managing registration endpoints.
@@ -29,12 +23,17 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("%s/registrations/{$}", prefix), func(w http.ResponseWriter, r *http.Request) {
+	path := prefix + EndpointRegistration
+
+	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
+		defer cancel()
+
 		switch r.Method {
 		case http.MethodPost:
-			register(w, r, svc)
+			register(ctx, w, svc, decodeJSON[model.Registration](r))
 		case http.MethodGet:
-			getAllRegistrations(w, r, svc)
+			getAllRegistrations(ctx, w, r, svc)
 		case http.MethodHead:
 			slog.Warn("missing implementation for /registrations -X HEAD")
 			http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
@@ -42,37 +41,41 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
 	})
-	mux.HandleFunc(fmt.Sprintf("%s/registrations/{id}/{$}", prefix), func(w http.ResponseWriter, r *http.Request) {
+
+	mux.HandleFunc(path+"/{id}/{$}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
+		defer cancel()
+
+		id := r.PathValue("id")
+
 		switch r.Method {
 		case http.MethodGet:
-			getRegistration(w, r, svc)
+			getRegistrationByID(ctx, w, svc, id)
 		case http.MethodPut:
-			replaceRegistration(w, r, svc)
+			replaceRegistrationByID(ctx, w, svc, decodeJSON[model.Registration](r), id)
 		case http.MethodPatch:
-			updateRegistration(w, r, svc)
+			updateRegistrationByID(ctx, w, svc, decodeJSON[model.Registration](r), id)
 		case http.MethodDelete:
-			deleteRegistration(w, r, svc)
+			deleteRegistrationByID(ctx, w, svc, id)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
 	})
+
 	return mux
 }
 
-// register handles the creation of a new registration record using the provided service and writes the result as JSON.
-func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
-	if !isJSON(r) {
-		response.WriteError(w, http.StatusUnsupportedMediaType, ErrContentTypeNotJSON.Error())
+// register handles the creation of a new registration record using the provided
+// service and writes the result as JSON.
+func register(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[model.Registration]) {
+	if err, ok := errors.AsType[*decodeError](dec.err); ok {
+		response.WriteError(w, err.statusCode, err.message)
 		return
 	}
 
-	var reg model.Registration
-	if err := json.NewDecoder(r.Body).Decode(&reg); err != nil {
-		response.WriteError(w, http.StatusBadRequest, "invalid JSON body")
-		return
-	}
+	reg := dec.result
 
-	result, err := svc.Create(r.Context(), reg)
+	result, err := svc.Create(ctx, reg)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrMissingCountry):
@@ -87,11 +90,10 @@ func register(w http.ResponseWriter, r *http.Request, svc service.RegistrationSe
 	response.WriteJSON(w, http.StatusCreated, result)
 }
 
-// getRegistration retrieves a registration by ID and writes it as a JSON response or an error if something goes wrong.
-func getRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
-	id := r.PathValue("id")
-
-	reg, err := svc.GetByID(r.Context(), id)
+// getRegistrationByID retrieves a registration by ID and writes it as a JSON
+// response or an error if something goes wrong.
+func getRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, id string) {
+	reg, err := svc.GetByID(ctx, id)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
@@ -107,7 +109,7 @@ func getRegistration(w http.ResponseWriter, r *http.Request, svc service.Registr
 
 // getAllRegistrations retrieves all registration records using the provided service and writes them as a JSON response.
 // Responds with 200 on success or 500 on internal errors.
-func getAllRegistrations(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
+func getAllRegistrations(ctx context.Context, w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
 	regs, err := svc.GetAll(r.Context())
 	if err != nil {
 		response.WriteError(w, http.StatusInternalServerError)
@@ -117,24 +119,17 @@ func getAllRegistrations(w http.ResponseWriter, r *http.Request, svc service.Reg
 	response.WriteJSON(w, http.StatusOK, regs)
 }
 
-// replaceRegistration updates an existing registration by its ID using data from the request body.
+// replaceRegistrationByID replaces an existing registration by its ID using data from the request body.
 // Responds with 200 on success, 400 for bad JSON or invalid data, 404 if not found, or 500 for internal errors.
-func replaceRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
-	if !isJSON(r) {
-		response.WriteError(w, http.StatusUnsupportedMediaType, ErrContentTypeNotJSON.Error())
+func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[model.Registration], id string) {
+	if err, ok := errors.AsType[*decodeError](dec.err); ok {
+		response.WriteError(w, err.statusCode, err.message)
 		return
 	}
 
-	id := r.PathValue("id")
+	reg := dec.result
 
-	var reg model.Registration
-	if err := json.NewDecoder(r.Body).Decode(&reg); err != nil {
-		response.WriteError(w, http.StatusBadRequest, "invalid JSON body")
-		return
-	}
-
-	err := svc.Update(r.Context(), id, reg)
-	if err != nil {
+	if err := svc.Update(ctx, id, reg); err != nil {
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
@@ -154,24 +149,34 @@ func replaceRegistration(w http.ResponseWriter, r *http.Request, svc service.Reg
 	w.WriteHeader(http.StatusOK)
 }
 
-func updateRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
-	if !isJSON(r) {
-		response.WriteError(w, http.StatusUnsupportedMediaType, ErrContentTypeNotJSON.Error())
+func updateRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[model.Registration], id string) {
+	if err, ok := errors.AsType[*decodeError](dec.err); ok {
+		response.WriteError(w, err.statusCode, err.message)
 		return
 	}
 
-	_ = r.PathValue("id")
+	_ = dec.result
 
-	// TODO
+	_, err := svc.GetByID(ctx, id)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrRegistrationNotFound):
+			response.WriteError(w, http.StatusNotFound, err.Error())
+		default:
+			slog.Error("failed to retrieve by id", "id", id, "err", err)
+			response.WriteError(w, http.StatusInternalServerError)
+		}
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
 }
 
-// deleteRegistration handles the deletion of a registration record by its ID.
+// deleteRegistrationByID handles the deletion of a registration record by its ID.
 // Responds with 204 on success, 404 if not found, or 500 on internal errors.
-func deleteRegistration(w http.ResponseWriter, r *http.Request, svc service.RegistrationService) {
-	id := r.PathValue("id")
+func deleteRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, id string) {
 
-	err := svc.Delete(r.Context(), id)
-	if err != nil {
+	if err := svc.Delete(ctx, id); err != nil {
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
@@ -187,10 +192,4 @@ func deleteRegistration(w http.ResponseWriter, r *http.Request, svc service.Regi
 	}
 
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// isJSON checks if the Content-Type header of the given HTTP request is "application/json".
-func isJSON(r *http.Request) bool {
-	// r.Header.Get(...) is case insensitive
-	return strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
 }

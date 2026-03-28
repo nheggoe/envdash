@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"envdash/internal/util"
 	"errors"
 	"fmt"
@@ -14,32 +15,28 @@ var (
 	ErrMissingCountry       = errors.New("country or isoCode is required")
 )
 
-// RegistrationRepo defines the persistence contract for registrations.
-type RegistrationRepo interface {
-	Create(ctx context.Context, reg model.Registration) (string, error)
-	Get(ctx context.Context, id string) (model.Registration, error)
-	GetAll(ctx context.Context) ([]model.Registration, error)
-	Update(ctx context.Context, id string, reg model.Registration) error
-	Delete(ctx context.Context, id string) error
-}
-
 // RegistrationService defines the business logic for managing registrations.
 type RegistrationService interface {
 	Create(ctx context.Context, reg model.Registration) (model.Registration, error)
 	GetByID(ctx context.Context, id string) (model.Registration, error)
 	GetAll(ctx context.Context) ([]model.Registration, error)
+	Set(ctx context.Context, id string, reg model.Registration) error
 	Update(ctx context.Context, id string, reg model.Registration) error
 	Delete(ctx context.Context, id string) error
 }
 
 // RegistrationImpl is an implementation of RegistrationService, utilizing a RegistrationRepo for data persistence.
 type RegistrationImpl struct {
-	repo     RegistrationRepo
+	repo     repo.RegistrationRepo
 	notifier Notifier
 }
 
+func (s *RegistrationImpl) Set(ctx context.Context, id string, reg model.Registration) error {
+	panic("implement me")
+}
+
 // NewRegistrationService initializes a RegistrationService with the provided RegistrationRepo implementation.
-func NewRegistrationService(repo RegistrationRepo, notifier Notifier) RegistrationService {
+func NewRegistrationService(repo repo.RegistrationRepo, notifier Notifier) RegistrationService {
 	return &RegistrationImpl{repo: repo, notifier: notifier}
 }
 
@@ -70,7 +67,10 @@ func (s *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (
 func (s *RegistrationImpl) GetByID(ctx context.Context, id string) (model.Registration, error) {
 	reg, err := s.repo.Get(ctx, id)
 	if err != nil {
-		return model.Registration{}, fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return model.Registration{}, fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
+		}
+		return model.Registration{}, fmt.Errorf("get registration %q: %w", id, err)
 	}
 	return reg, nil
 }
@@ -94,7 +94,10 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 	reg.LastChange = util.FormatTime(timeStamp)
 
 	if err := s.repo.Update(ctx, id, reg); err != nil {
-		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
+		}
+		return fmt.Errorf("update registration %q: %w", id, err)
 	}
 
 	s.notifier.Notify(ctx, model.EventChange, reg.IsoCode, timeStamp)
@@ -104,7 +107,10 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, reg model.Regi
 // Delete removes a registration with the given ID from the repository. Returns an error if the record is not found or fails to delete.
 func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("%w %q: %v", ErrRegistrationNotFound, id, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
+		}
+		return fmt.Errorf("delete registration %q: %w", id, err)
 	}
 
 	s.notifier.Notify(ctx, model.EventDelete, "", time.Now())

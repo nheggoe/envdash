@@ -3,11 +3,6 @@ package repo
 import (
 	"context"
 	"envdash/internal/model"
-	"errors"
-)
-
-var (
-	ErrNotificationNotFound = errors.New("notification not found")
 )
 
 // NotificationRepo defines the persistence contract for notifications.

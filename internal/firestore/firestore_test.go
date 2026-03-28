@@ -4,6 +4,7 @@ import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -74,7 +75,7 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 	fs, ctx := setupTest(t)
 	defer fs.Close()
 
-	repo := NewRegistrationRepo(fs)
+	fsRegRepo := NewRegistrationRepo(fs)
 
 	// Test create
 	testReg := model.Registration{
@@ -82,35 +83,35 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 		IsoCode: "TS",
 	}
 
-	id, err := repo.Create(ctx, testReg)
+	id, err := fsRegRepo.Create(ctx, testReg)
 	assert.NoError(t, err)
 	assert.NotEmpty(t, id)
 
 	defer func() {
-		_ = repo.Delete(ctx, id)
+		_ = fsRegRepo.Delete(ctx, id)
 	}()
 
 	// Test get
-	retrieved, err := repo.Get(ctx, id)
+	retrieved, err := fsRegRepo.Get(ctx, id)
 	assert.NoError(t, err)
 	assert.Equal(t, "Testcountry", retrieved.Country)
 	assert.Equal(t, id, retrieved.ID)
 
 	// Test update
 	retrieved.Country = "UpdatedCountry"
-	err = repo.Update(ctx, id, retrieved)
+	err = fsRegRepo.Update(ctx, id, retrieved)
 	assert.NoError(t, err)
 
-	updated, _ := repo.Get(ctx, id)
+	updated, _ := fsRegRepo.Get(ctx, id)
 	assert.Equal(t, "UpdatedCountry", updated.Country)
 
 	// Test delete
-	err = repo.Delete(ctx, id)
+	err = fsRegRepo.Delete(ctx, id)
 	assert.NoError(t, err)
 
 	// Verify that it is deleted
-	_, err = repo.Get(ctx, id)
-	assert.Error(t, err, ErrNotFound)
+	_, err = fsRegRepo.Get(ctx, id)
+	assert.Error(t, err, repo.ErrNotFound)
 }
 
 // TestNewFirestore_Cache tests that the caching mechanism saves data and respects its expiration time.

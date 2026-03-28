@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"envdash/internal/response"
 	"envdash/internal/service"
 	"net/http"
@@ -18,6 +19,11 @@ import (
 
 type inMemoryRegistrationRepo struct {
 	data map[string]model.Registration
+}
+
+func (r *inMemoryRegistrationRepo) Set(ctx context.Context, id string, reg model.Registration) error {
+	// TODO implement me
+	panic("implement me")
 }
 
 func newInMemoryRegistrationRepo() *inMemoryRegistrationRepo {
@@ -37,7 +43,7 @@ func (r *inMemoryRegistrationRepo) Create(_ context.Context, reg model.Registrat
 func (r *inMemoryRegistrationRepo) Get(_ context.Context, id string) (model.Registration, error) {
 	reg, ok := r.data[id]
 	if !ok {
-		return model.Registration{}, service.ErrRegistrationNotFound
+		return model.Registration{}, repo.ErrNotFound
 	}
 	return reg, nil
 }
@@ -52,7 +58,7 @@ func (r *inMemoryRegistrationRepo) GetAll(_ context.Context) ([]model.Registrati
 
 func (r *inMemoryRegistrationRepo) Update(_ context.Context, id string, reg model.Registration) error {
 	if _, ok := r.data[id]; !ok {
-		return service.ErrRegistrationNotFound
+		return repo.ErrNotFound
 	}
 	reg.ID = id
 	r.data[id] = reg
@@ -61,13 +67,13 @@ func (r *inMemoryRegistrationRepo) Update(_ context.Context, id string, reg mode
 
 func (r *inMemoryRegistrationRepo) Delete(_ context.Context, id string) error {
 	if _, ok := r.data[id]; !ok {
-		return service.ErrRegistrationNotFound
+		return repo.ErrNotFound
 	}
 	delete(r.data, id)
 	return nil
 }
 
-var _ service.RegistrationRepo = (*inMemoryRegistrationRepo)(nil)
+var _ repo.RegistrationRepo = (*inMemoryRegistrationRepo)(nil)
 
 func generateTestID() (string, error) {
 	b := make([]byte, 8) //nolint:mnd
@@ -81,8 +87,8 @@ func generateTestID() (string, error) {
 
 func setupRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
-	repo := newInMemoryRegistrationRepo()
-	svc := service.NewRegistrationService(repo, service.NoopNotifier())
+	inMemoryRepo := newInMemoryRegistrationRepo()
+	svc := service.NewRegistrationService(inMemoryRepo, service.NoopNotifier())
 	return NewRegistrationHandler("", svc)
 }
 

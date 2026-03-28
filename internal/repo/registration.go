@@ -3,12 +3,6 @@ package repo
 import (
 	"context"
 	"envdash/internal/model"
-	"errors"
-)
-
-var (
-	ErrRegistrationNotFound = errors.New("registration not found")
-	ErrMissingCountry       = errors.New("country or isoCode is required")
 )
 
 // RegistrationRepo defines the persistence contract for registrations.

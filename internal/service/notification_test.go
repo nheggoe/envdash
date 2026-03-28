@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"envdash/internal/util"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +40,7 @@ func (r *inMemoryNotificationRepo) Create(_ context.Context, n model.Notificatio
 func (r *inMemoryNotificationRepo) Get(_ context.Context, id string) (model.Notification, error) {
 	n, ok := r.data[id]
 	if !ok {
-		return model.Notification{}, ErrNotificationNotFound
+		return model.Notification{}, repo.ErrNotFound
 	}
 	return n, nil
 }
@@ -64,7 +65,7 @@ func (r *inMemoryNotificationRepo) GetByEvent(_ context.Context, event string) (
 
 func (r *inMemoryNotificationRepo) Delete(_ context.Context, id string) error {
 	if _, ok := r.data[id]; !ok {
-		return ErrNotificationNotFound
+		return repo.ErrNotFound
 	}
 	delete(r.data, id)
 	return nil
@@ -73,7 +74,7 @@ func (r *inMemoryNotificationRepo) Delete(_ context.Context, id string) error {
 func (r *inMemoryNotificationRepo) DeleteMany(_ context.Context, ids []string) error {
 	for _, id := range ids {
 		if _, ok := r.data[id]; !ok {
-			return ErrNotificationNotFound
+			return repo.ErrNotFound
 		}
 	}
 	for _, id := range ids {
@@ -86,7 +87,7 @@ func (r *inMemoryNotificationRepo) CountWebhooks(_ context.Context) (int, error)
 	return len(r.data), nil
 }
 
-var _ NotificationRepo = (*inMemoryNotificationRepo)(nil) // compiler interface satisfaction check
+var _ repo.NotificationRepo = (*inMemoryNotificationRepo)(nil) // compiler interface satisfaction check
 
 // ==================== tests ====================
 
@@ -102,10 +103,10 @@ func TestNotify_MatchingSubscriber(t *testing.T) {
 	defer srv.Close()
 
 	ts := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	repo := newInMemoryNotificationRepo(model.Notification{
+	inMemoryNotifRepo := newInMemoryNotificationRepo(model.Notification{
 		ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "NO",
 	})
-	svc := NewNotificationService(repo)
+	svc := NewNotificationService(inMemoryNotifRepo)
 
 	svc.Notify(t.Context(), model.EventRegister, "NO", ts)
 
@@ -140,10 +141,10 @@ func TestNotify_EmptyCountryMatchesAll(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	repo := newInMemoryNotificationRepo(model.Notification{
+	inMemoryRepo := newInMemoryNotificationRepo(model.Notification{
 		ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "",
 	})
-	svc := NewNotificationService(repo)
+	svc := NewNotificationService(inMemoryRepo)
 
 	svc.Notify(t.Context(), model.EventRegister, "SE", time.Now())
 
@@ -165,10 +166,10 @@ func TestNotify_CountryMismatchSkipped(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	repo := newInMemoryNotificationRepo(model.Notification{
+	inMemRepo := newInMemoryNotificationRepo(model.Notification{
 		ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "SE",
 	})
-	svc := NewNotificationService(repo)
+	svc := NewNotificationService(inMemRepo)
 
 	svc.Notify(t.Context(), model.EventRegister, "NO", time.Now())
 
@@ -187,10 +188,10 @@ func TestNotify_EventMismatchSkipped(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	repo := newInMemoryNotificationRepo(model.Notification{
+	inMemRepo := newInMemoryNotificationRepo(model.Notification{
 		ID: "n-1", URL: srv.URL, Event: model.EventDelete, CountryISOCode: "NO",
 	})
-	svc := NewNotificationService(repo)
+	svc := NewNotificationService(inMemRepo)
 
 	svc.Notify(t.Context(), model.EventRegister, "NO", time.Now())
 
@@ -221,12 +222,12 @@ func TestNotify_MultipleSubscribers(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	repo := newInMemoryNotificationRepo(
+	inMemRepo := newInMemoryNotificationRepo(
 		model.Notification{ID: "n-1", URL: srv.URL, Event: model.EventChange, CountryISOCode: "NO"},
 		model.Notification{ID: "n-2", URL: srv.URL, Event: model.EventChange, CountryISOCode: ""},
 		model.Notification{ID: "n-3", URL: srv.URL, Event: model.EventChange, CountryISOCode: "SE"},
 	)
-	svc := NewNotificationService(repo)
+	svc := NewNotificationService(inMemRepo)
 
 	svc.Notify(t.Context(), model.EventChange, "NO", time.Now())
 

@@ -3,6 +3,7 @@ package firestore
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"errors"
 	"fmt"
 
@@ -38,7 +39,7 @@ func (r *NotificationRepo) Get(ctx context.Context, id string) (model.Notificati
 	doc, err := r.client.Collection(collectionNotifications).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return model.Notification{}, ErrNotFound
+			return model.Notification{}, repo.ErrNotFound
 		}
 		return model.Notification{}, fmt.Errorf("failed to get notification: %w", err)
 	}
@@ -103,7 +104,7 @@ func (r *NotificationRepo) Delete(ctx context.Context, id string) error {
 	_, err := docRef.Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return ErrNotFound
+			return repo.ErrNotFound
 		}
 		return fmt.Errorf("failed to verify notification existence: %w", err)
 	}
@@ -123,12 +124,12 @@ func (r *NotificationRepo) DeleteMany(ctx context.Context, ids []string) error {
 			doc, err := tx.Get(docRef)
 			if err != nil {
 				if status.Code(err) == codes.NotFound {
-					return fmt.Errorf("%w %q", ErrNotFound, id)
+					return fmt.Errorf("%w %q", repo.ErrNotFound, id)
 				}
 				return fmt.Errorf("failed to verify notification existence: %w", err)
 			}
 			if !doc.Exists() {
-				return fmt.Errorf("%w %q", ErrNotFound, id)
+				return fmt.Errorf("%w %q", repo.ErrNotFound, id)
 			}
 			docRefs = append(docRefs, docRef)
 		}

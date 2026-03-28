@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"envdash/internal/util"
 	"errors"
 	"fmt"
@@ -14,27 +15,17 @@ import (
 	"time"
 )
 
-const defaultNotificationTimeout = 5 * time.Second
-
 var (
+	ErrIncompleteInfo       = errors.New("incomplete info")
 	ErrNotificationNotFound = errors.New("notification not found")
 )
+
+const defaultNotificationTimeout = 5 * time.Second
 
 // Notifier is the interface for firing webhook events.
 // Any service that needs to trigger notifications depends on this.
 type Notifier interface {
 	Notify(ctx context.Context, event model.Event, country string, timeStamp time.Time)
-}
-
-// NotificationRepo defines the persistence contract for notifications.
-type NotificationRepo interface {
-	Create(ctx context.Context, notification model.Notification) (string, error)
-	Get(ctx context.Context, id string) (model.Notification, error)
-	GetAll(ctx context.Context) ([]model.Notification, error)
-	GetByEvent(ctx context.Context, event string) ([]model.Notification, error)
-	Delete(ctx context.Context, id string) error
-	DeleteMany(ctx context.Context, ids []string) error
-	CountWebhooks(ctx context.Context) (int, error)
 }
 
 // NotificationService defines the business logic for managing webhooks.
@@ -58,11 +49,11 @@ type NotificationService interface {
 
 // NotificationImpl implements NotificationService.
 type NotificationImpl struct {
-	repo NotificationRepo
+	repo repo.NotificationRepo
 }
 
 // NewNotificationService initializes a NotificationService with the provided repo.
-func NewNotificationService(repo NotificationRepo) NotificationService {
+func NewNotificationService(repo repo.NotificationRepo) NotificationService {
 	return &NotificationImpl{repo: repo}
 }
 
@@ -147,7 +138,10 @@ func (svc *NotificationImpl) Create(ctx context.Context, notification model.Noti
 func (svc *NotificationImpl) GetByID(ctx context.Context, id string) (model.Notification, error) {
 	n, err := svc.repo.Get(ctx, id)
 	if err != nil {
-		return model.Notification{}, fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return model.Notification{}, fmt.Errorf("%w %q", ErrNotificationNotFound, id)
+		}
+		return model.Notification{}, fmt.Errorf("get notification %q: %w", id, err)
 	}
 	return n, nil
 }
@@ -164,7 +158,10 @@ func (svc *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, 
 // Delete removes a notification registration.
 func (svc *NotificationImpl) Delete(ctx context.Context, id string) error {
 	if err := svc.repo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrNotificationNotFound, id)
+		}
+		return fmt.Errorf("delete notification %q: %w", id, err)
 	}
 	return nil
 }
@@ -172,7 +169,10 @@ func (svc *NotificationImpl) Delete(ctx context.Context, id string) error {
 // DeleteMany removes notification registrations atomically.
 func (svc *NotificationImpl) DeleteMany(ctx context.Context, ids []string) error {
 	if err := svc.repo.DeleteMany(ctx, ids); err != nil {
-		return fmt.Errorf("%w: %v", ErrNotificationNotFound, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w: %v", ErrNotificationNotFound, err)
+		}
+		return fmt.Errorf("delete notifications: %w", err)
 	}
 	return nil
 }

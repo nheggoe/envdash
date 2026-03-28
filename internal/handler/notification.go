@@ -83,8 +83,8 @@ func listAllRegisteredWebhooks(ctx context.Context, w http.ResponseWriter, svc s
 // http.StatusBadRequest for invalid requests
 // http.StatusInternalServerError otherwise
 func registerNewWebhook(ctx context.Context, w http.ResponseWriter, svc service.NotificationService, dec decodeResult[model.Notification]) {
-	if err := dec.err; err != nil {
-		response.WriteError(w, http.StatusBadRequest, err.Error())
+	if err, ok := errors.AsType[*decodeError](dec.err); ok {
+		response.WriteError(w, err.statusCode, err.message)
 		return
 	}
 
