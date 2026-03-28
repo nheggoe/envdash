@@ -3,7 +3,6 @@ package firestore
 import (
 	"context"
 	"envdash/internal/config"
-	"errors"
 	"log"
 
 	"cloud.google.com/go/firestore"
@@ -18,9 +17,6 @@ const (
 	collectionCache         = "cache"
 	collectionHealth        = "_health"
 )
-
-// ErrNotFound is a sentinel error used to signal that a requested document does not exist.
-var ErrNotFound = errors.New("document not found")
 
 // Firestore wraps a Firestore client and manages its lifecycle.
 type Firestore struct {
