@@ -2,6 +2,7 @@
 go = "1.26.1"
 air = "latest"
 golangci-lint = "latest"
+gcloud = "latest"
 
 
 # ================ misc ================
@@ -22,18 +23,36 @@ fi
 '''
 
 
-# ================ emulator ================
+# ================ integration testing ================
 
-# (experimental)
-[tasks.emulator]
-description = "start the Firestore emulator"
-run = 'gcloud emulators firestore start --host-port=localhost:8080'
+[tasks."test:integration"]
+description = "run integration tests against the Firestore emulator"
+env = { FIRESTORE_EMULATOR_HOST = "localhost:8084" }
+usage = '''
+flag "-v --verbose" help="Verbose test output"
+flag "-r --run <pattern>" help="Run only tests matching pattern"
+'''
+run = '''
+gcloud emulators firestore start --host-port=localhost:8084 --quiet 2>/dev/null &
+EMULATOR_PID=$!
+trap 'curl -s -X POST http://localhost:8084/shutdown > /dev/null 2>&1' EXIT
 
-# (experimental)
-[tasks."test:emulator"]
-description = "run tests against the Firestore emulator"
-env = { FIRESTORE_EMULATOR_HOST = "localhost:8080" }
-run = 'go test ./...'
+for i in $(seq 1 30); do
+  curl -s http://localhost:8084 > /dev/null 2>&1 && break
+  sleep 1
+done
+
+if ! curl -s http://localhost:8084 > /dev/null 2>&1; then
+  echo "ERROR: Firestore emulator failed to start"
+  exit 1
+fi
+
+FLAGS=""
+if [ "${usage_verbose:-}" = "true" ]; then FLAGS="$FLAGS -v"; fi
+if [ -n "${usage_run:-}" ]; then FLAGS="$FLAGS -run $usage_run"; fi
+
+go test -tags integration -count=1 $FLAGS ./...
+'''
 
 
 # ================ dev ================
