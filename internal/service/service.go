@@ -6,14 +6,15 @@ import (
 	"envdash/internal/repository"
 )
 
-// Services aggregates all application services, exposing them for use by other components.
+// Services aggregates all application services
 type Services struct {
 	Health       HealthService
 	Registration RegistrationService
 	Notification NotificationService
+	Dashboard    DashboardService
 }
 
-// InitServices initializes and returns all services required by the application using the provided configuration.
+// InitServices initializes services using Firestore (correct version)
 func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 	countryClient := client.NewCountriesClient(cfg.CountryAPI)
 	meteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
@@ -22,6 +23,16 @@ func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 	currencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
 
 	notificationService := NewNotificationService(repository.NewNotificationRepo(fs))
+	registrationRepo := repository.NewRegistrationRepo(fs)
+	registration := NewRegistrationService(registrationRepo)
+
+	dashboard := NewDashboardService(
+		registrationRepo,
+		countryClient,
+		meteoClient,
+		openAQClient,
+		currencyClient,
+	)
 
 	health := NewHealthService(
 		countryClient,
@@ -33,11 +44,10 @@ func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 		notificationService,
 	)
 
-	registration := NewRegistrationService(repository.NewRegistrationRepo(fs))
-
 	return Services{
 		Health:       health,
 		Registration: registration,
 		Notification: notificationService,
+		Dashboard:    dashboard,
 	}
 }
