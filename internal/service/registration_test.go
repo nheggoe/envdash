@@ -152,7 +152,8 @@ func (n *recordingNotifier) Last() (recordedNotification, bool) {
 // ==================== Tests ====================
 
 func TestRegistrationService_Create(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver())
+	repo := newInMemoryRegistrationRepo()
+	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver())
 	ctx := t.Context()
 
 	tests := []struct {
@@ -185,6 +186,11 @@ func TestRegistrationService_Create(t *testing.T) {
 			reg:     model.Registration{Country: "Norway", IsoCode: "SE"},
 			wantErr: ErrCountryMismatch,
 		},
+		{
+			name:    "invalid country",
+			reg:     model.Registration{Country: "Middle Earth"},
+			wantErr: ErrInvalidCountry,
+		},
 	}
 
 	for _, tt := range tests {
@@ -204,6 +210,17 @@ func TestRegistrationService_Create(t *testing.T) {
 			}
 			if result.LastChange == "" {
 				t.Error("expected non-empty LastChange")
+			}
+
+			stored, err := repo.Get(ctx, result.ID)
+			if err != nil {
+				t.Fatalf("expected stored registration, got %v", err)
+			}
+			if stored.Country == "" {
+				t.Fatal("expected normalized country to be stored")
+			}
+			if stored.IsoCode == "" {
+				t.Fatal("expected normalized isoCode to be stored")
 			}
 		})
 	}
@@ -276,7 +293,7 @@ func TestRegistrationService_Update(t *testing.T) {
 	}
 }
 
-func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
+func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 	repo := newInMemoryRegistrationRepo()
 	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver())
 	ctx := t.Context()
@@ -286,7 +303,7 @@ func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
 		t.Fatalf("setup failed: %v", err)
 	}
 
-	// Updating only isoCode should clear country to avoid stale mismatch
+	// Updating only isoCode should normalize country
 	err = svc.Update(ctx, created.ID, map[string]any{"isoCode": "SE"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -296,15 +313,15 @@ func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if reg.Country != "" {
-		t.Errorf("expected country to be cleared, got %q", reg.Country)
+	if reg.Country != "Sweden" {
+		t.Errorf("expected country Sweden, got %q", reg.Country)
 	}
 	if reg.IsoCode != "SE" {
 		t.Errorf("expected isoCode SE, got %q", reg.IsoCode)
 	}
 
-	// Updating only country should clear isoCode
-	err = svc.Update(ctx, created.ID, map[string]any{"country": "Sweden"})
+	// Updating only country should normalize isoCode
+	err = svc.Update(ctx, created.ID, map[string]any{"country": "Norway"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -313,11 +330,11 @@ func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if reg.IsoCode != "" {
-		t.Errorf("expected isoCode to be cleared, got %q", reg.IsoCode)
+	if reg.IsoCode != "NO" {
+		t.Errorf("expected isoCode NO, got %q", reg.IsoCode)
 	}
-	if reg.Country != "Sweden" {
-		t.Errorf("expected country Sweden, got %q", reg.Country)
+	if reg.Country != "Norway" {
+		t.Errorf("expected country Norway, got %q", reg.Country)
 	}
 }
 

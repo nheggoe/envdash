@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -141,6 +142,27 @@ func newCountriesStub(t *testing.T, records map[string]model.Country, lookupStat
 		case strings.HasPrefix(r.URL.Path, "/alpha/"):
 			stub.probeCount.Add(1)
 			writeStubJSON(w, stub.probeStatus, map[string]any{"status": "ok"})
+		case strings.HasPrefix(r.URL.Path, "/name/"):
+			stub.lookupCount.Add(1)
+			if stub.lookupStatus != http.StatusOK {
+				w.WriteHeader(stub.lookupStatus)
+				return
+			}
+
+			name, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/name/"))
+			if err != nil {
+				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+				return
+			}
+
+			countries := make([]model.Country, 0, 1)
+			for _, country := range stub.records {
+				if strings.EqualFold(country.Name.Common, name) {
+					countries = append(countries, country)
+					break
+				}
+			}
+			writeStubJSON(w, http.StatusOK, countries)
 		case r.URL.Path == "/alpha":
 			stub.lookupCount.Add(1)
 			if stub.lookupStatus != http.StatusOK {
