@@ -1,11 +1,11 @@
-package repository
+package firestore
 
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"errors"
 	"fmt"
-	"time"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
@@ -18,6 +18,25 @@ type RegistrationRepo struct {
 	client *firestore.Client
 }
 
+// Set updates an existing registration in Firestore within a transaction,
+// ensuring the document exists before modification.
+func (r *RegistrationRepo) Set(ctx context.Context, id string, reg model.Registration) error {
+	return r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		docRef := r.client.Collection(collectionRegistrations).Doc(id)
+
+		_, err := tx.Get(docRef)
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return repo.ErrNotFound
+			}
+			return fmt.Errorf("failed to fetch document in transaction: %w", err)
+		}
+		reg.ID = id
+
+		return tx.Set(docRef, reg)
+	})
+}
+
 // NewRegistrationRepo creates a new RegistrationRepo backed by the given Firestore instance.
 func NewRegistrationRepo(fs *Firestore) *RegistrationRepo {
 	return &RegistrationRepo{client: fs.client}
@@ -25,7 +44,6 @@ func NewRegistrationRepo(fs *Firestore) *RegistrationRepo {
 
 // Create stores a new registration in Firestore.
 func (r *RegistrationRepo) Create(ctx context.Context, reg model.Registration) (string, error) {
-	reg.LastChange = time.Now().Format("20060102 15:04")
 	// If ID is missing, generate Firestore automatic
 	docRef := r.client.Collection(collectionRegistrations).NewDoc()
 	reg.ID = docRef.ID
@@ -40,7 +58,7 @@ func (r *RegistrationRepo) Get(ctx context.Context, id string) (model.Registrati
 	doc, err := r.client.Collection(collectionRegistrations).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return model.Registration{}, ErrNotFound
+			return model.Registration{}, repo.ErrNotFound
 		}
 		return model.Registration{}, err
 	}
@@ -80,24 +98,23 @@ func (r *RegistrationRepo) GetAll(ctx context.Context) ([]model.Registration, er
 	return results, nil
 }
 
-// Update preforms an atomic update of a registration.
-// It uses a transaction to ensure the document exists before overwriting.
-func (r *RegistrationRepo) Update(ctx context.Context, id string, reg model.Registration) error {
-	return r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
-		docRef := r.client.Collection(collectionRegistrations).Doc(id)
+// Update performs a partial update of a registration.
+// Only the fields present in the map are modified. The document must exist.
+func (r *RegistrationRepo) Update(ctx context.Context, id string, fields map[string]any) error {
+	updates := make([]firestore.Update, 0, len(fields))
+	for k, v := range fields {
+		updates = append(updates, firestore.Update{Path: k, Value: v})
+	}
 
-		_, err := tx.Get(docRef)
-		if err != nil {
-			if status.Code(err) == codes.NotFound {
-				return ErrNotFound
-			}
-			return fmt.Errorf("failed to fetch document in transaction: %w", err)
+	docRef := r.client.Collection(collectionRegistrations).Doc(id)
+	_, err := docRef.Update(ctx, updates)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return repo.ErrNotFound
 		}
-		reg.ID = id
-		reg.LastChange = time.Now().UTC().Format("20060102 15:04")
-
-		return tx.Set(docRef, reg)
-	})
+		return fmt.Errorf("failed to update registration: %w", err)
+	}
+	return nil
 }
 
 // Delete removes a registration but verifies its existence first
@@ -107,7 +124,7 @@ func (r *RegistrationRepo) Delete(ctx context.Context, id string) error {
 	_, err := docRef.Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return ErrNotFound
+			return repo.ErrNotFound
 		}
 		return fmt.Errorf("failed to verify document existence: %w", err)
 	}

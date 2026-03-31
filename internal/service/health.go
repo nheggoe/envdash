@@ -4,6 +4,7 @@ import (
 	"context"
 	"envdash/internal/model"
 	"log/slog"
+	"net/http"
 	"time"
 )
 
@@ -22,6 +23,21 @@ type StatusChecker interface {
 	// Status returns the service status code, according to the specification,
 	// return 200 if everything is ok, 500 otherwise
 	Status(ctx context.Context) int
+}
+
+// Pinger checks connectivity to a backing service.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// pingerAdapter wraps a Pinger into a StatusChecker.
+type pingerAdapter struct{ p Pinger }
+
+func (a pingerAdapter) Status(ctx context.Context) int {
+	if err := a.p.Ping(ctx); err != nil {
+		return http.StatusInternalServerError
+	}
+	return http.StatusOK
 }
 
 // WebhookCounter returns the total number of registered webhooks.
@@ -44,14 +60,14 @@ type HealthImpl struct {
 }
 
 // NewHealthService initializes a [HealthService] with the provided [StatusChecker] dependencies for various components.
-func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi, notificationDB StatusChecker, webhooks WebhookCounter) HealthService {
+func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi StatusChecker, notificationDB Pinger, webhooks WebhookCounter) HealthService {
 	return HealthImpl{
 		Country:      countryApi,
 		Meteo:        meteoApi,
 		OpenAQ:       openAQApi,
 		Nominatim:    nominatimApi,
 		Currency:     currencyApi,
-		Notification: notificationDB,
+		Notification: pingerAdapter{p: notificationDB},
 		Webhooks:     webhooks,
 	}
 }

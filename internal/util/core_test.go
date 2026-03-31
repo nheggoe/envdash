@@ -1,72 +1,14 @@
 package util
 
 import (
+	"errors"
 	"strconv"
 	"testing"
+	"time"
 	"unicode"
 
 	"github.com/stretchr/testify/assert"
 )
-
-func TestFoldLeft(t *testing.T) {
-	type args[A any, B any] struct {
-		as  []A
-		acc B
-		f   func(acc B, next A) B
-	}
-	type testCase[A any, B any] struct {
-		name string
-		args args[A, B]
-		want B
-	}
-	tests := []testCase[string, string]{
-		{
-			name: "concat a list of string",
-			args: args[string, string]{
-				as:  []string{"Hello ", "world"},
-				acc: "",
-				f: func(acc string, next string) string {
-					return acc + next
-				},
-			},
-			want: "Hello world",
-		},
-		{
-			name: "concat a list of empty string should yield empty string",
-			args: args[string, string]{
-				as:  make([]string, 2),
-				acc: "",
-				f: func(acc string, next string) string {
-					return acc + next
-				},
-			},
-			want: "",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equalf(t, tt.want, FoldLeft(tt.args.as, tt.args.acc, tt.args.f), "FoldLeft(%v, %v, %v)", tt.args.as, tt.args.acc, tt.args.f)
-		})
-	}
-	tests2 := []testCase[string, []string]{
-		{
-			name: "reverse list",
-			args: args[string, []string]{
-				as:  []string{"hello", "world"},
-				acc: nil,
-				f: func(acc []string, next string) []string {
-					return append([]string{next}, acc...)
-				},
-			},
-			want: []string{"world", "hello"},
-		},
-	}
-	for _, tt := range tests2 {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, FoldLeft(tt.args.as, tt.args.acc, tt.args.f), "FoldLeft(%v, %v, %v)", tt.args.as, tt.args.acc, tt.args.f)
-		})
-	}
-}
 
 func TestForAll(t *testing.T) {
 	type args[A any] struct {
@@ -167,10 +109,10 @@ func TestReduce(t *testing.T) {
 	}
 }
 
-func TestPipe(t *testing.T) {
+func TestCompose(t *testing.T) {
 	type args[A any, B any, C any] struct {
-		f func(A) B
-		g func(B) C
+		f func(B) C
+		g func(A) B
 	}
 	type testCase[A any, B any, C any] struct {
 		name string
@@ -179,12 +121,12 @@ func TestPipe(t *testing.T) {
 	}
 	tests := []testCase[int, int, string]{
 		{
-			name: "",
+			name: "adds 10 then converts to string",
 			args: args[int, int, string]{
-				f: func(i int) int {
+				f: strconv.Itoa,
+				g: func(i int) int {
 					return i + 10
 				},
-				g: strconv.Itoa,
 			},
 			want: func(i int) string {
 				return strconv.Itoa(i + 10)
@@ -193,7 +135,82 @@ func TestPipe(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equalf(t, tt.want(10), Pipe(tt.args.f, tt.args.g)(10), "Pipe(%v, %v)", tt.args.f, tt.args.g)
+			assert.Equalf(t, tt.want(10), Compose(tt.args.f, tt.args.g)(10), "Compose(%v, %v)", tt.args.f, tt.args.g)
 		})
 	}
+}
+
+func TestMap(t *testing.T) {
+	t.Run("double ints", func(t *testing.T) {
+		got := Map([]int{1, 2, 3}, func(i int) int { return i * 2 })
+		assert.Equal(t, []int{2, 4, 6}, got)
+	})
+
+	t.Run("int to string", func(t *testing.T) {
+		got := Map([]int{1, 2}, strconv.Itoa)
+		assert.Equal(t, []string{"1", "2"}, got)
+	})
+
+	t.Run("empty slice", func(t *testing.T) {
+		got := Map([]int{}, func(i int) int { return i })
+		assert.Equal(t, []int{}, got)
+	})
+}
+
+func TestFilter(t *testing.T) {
+	t.Run("even numbers", func(t *testing.T) {
+		got := Filter([]int{1, 2, 3, 4, 5}, func(i int) bool { return i%2 == 0 })
+		assert.Equal(t, []int{2, 4}, got)
+	})
+
+	t.Run("no matches", func(t *testing.T) {
+		got := Filter([]int{1, 3, 5}, func(i int) bool { return i%2 == 0 })
+		assert.Nil(t, got)
+	})
+
+	t.Run("all match", func(t *testing.T) {
+		got := Filter([]int{2, 4}, func(i int) bool { return i%2 == 0 })
+		assert.Equal(t, []int{2, 4}, got)
+	})
+}
+
+func TestAnyMatch(t *testing.T) {
+	t.Run("one matches", func(t *testing.T) {
+		got := AnyMatch(func(i int) bool { return i > 3 }, 1, 2, 4)
+		assert.True(t, got)
+	})
+
+	t.Run("none match", func(t *testing.T) {
+		got := AnyMatch(func(i int) bool { return i > 10 }, 1, 2, 3)
+		assert.False(t, got)
+	})
+
+	t.Run("with errors.Is", func(t *testing.T) {
+		target := errors.New("target")
+		other := errors.New("other")
+		got := AnyMatch(func(e error) bool { return errors.Is(target, e) }, other, target)
+		assert.True(t, got)
+	})
+}
+
+func TestCurry(t *testing.T) {
+	t.Run("add", func(t *testing.T) {
+		add := func(a, b int) int { return a + b }
+		add5 := Curry(add)(5)
+		assert.Equal(t, 8, add5(3))
+		assert.Equal(t, 15, add5(10))
+	})
+
+	t.Run("errors.Is curried", func(t *testing.T) {
+		target := errors.New("target")
+		isTarget := Curry(errors.Is)(target)
+		assert.True(t, isTarget(target))
+		assert.False(t, isTarget(errors.New("other")))
+	})
+}
+
+func TestFormatTime(t *testing.T) {
+	ts := time.Date(2026, 3, 15, 14, 30, 0, 0, time.UTC)
+	got := FormatTime(ts)
+	assert.Equal(t, "20260315 14:30", got)
 }

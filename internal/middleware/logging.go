@@ -11,13 +11,8 @@ import (
 func Logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
-			slog.Debug("logging middleware invoked")
-			reqID := RequestID(r)
-			if reqID != "" {
-				w.Header().Set("X-Request-ID", reqID)
-			}
-
 			start := time.Now()
+			reqID := RequestID(r)
 			rw := &responseWriter{ResponseWriter: w}
 
 			next.ServeHTTP(rw, r)
@@ -54,9 +49,6 @@ func (rw *responseWriter) WriteHeader(status int) {
 }
 
 func (rw *responseWriter) Write(p []byte) (int, error) {
-	if rw.status == 0 {
-		rw.status = http.StatusOK
-	}
 	n, err := rw.ResponseWriter.Write(p)
 	rw.bytes += n
 	return n, err

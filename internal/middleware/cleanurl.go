@@ -1,22 +1,31 @@
 package middleware
 
 import (
-	"log/slog"
 	"net/http"
 	"strings"
 )
 
-// CleanURL ensures the request URL path ends with a trailing slash
-// only for collection-level paths (paths that don't already have
-// a resource identifier after the last segment).
-// This normalizes requests so that both /path and /path/ route
-// correctly in Go's ServeMux.
-func CleanURL(h http.Handler) http.Handler {
+// CleanURL ensures the request URL path ends with a trailing slash. This
+// normalizes requests so that both /path and /path/ route correctly in Go's
+// ServeMux.
+//
+// Without this middleware, a handler registered with a trailing slash pattern
+// like "/path/{id}/" would redirect requests to "/path/{id}" with a 301
+// (http.StatusMovedPermanently), causing unnecessary round-trips.
+//
+// All handler patterns should also use the {$} suffix to prevent overly
+// greedy matching on trailing slashes:
+//
+//	mux.HandleFunc("/path/{id}/{$}", handler)
+//
+// Without {$}, the pattern "/path/{id}/" would also match
+// "/path/expected/unexpected". See [net/http.ServeMux] for details.
+func CleanURL(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slog.Debug("clean-url middleware invoked")
 		if !strings.HasSuffix(r.URL.Path, "/") {
 			r.URL.Path += "/"
 		}
-		h.ServeHTTP(w, r)
+
+		next.ServeHTTP(w, r)
 	})
 }

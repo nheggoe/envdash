@@ -15,10 +15,12 @@ import (
 var (
 	ErrInvalidCountryCode = errors.New("invalid country code")
 	ErrInvalidRequest     = errors.New("invalid request to API")
+	ErrCountryNotFound    = errors.New("country not found")
 )
 
 type CountryClient interface {
 	GetByCode(ctx context.Context, code string) (model.Country, error)
+	GetByName(ctx context.Context, name string) (model.Country, error)
 	GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error)
 	Probe(ctx context.Context) (int, error)
 }
@@ -41,6 +43,29 @@ func (c *CountryClientImpl) GetByCode(ctx context.Context, code string) (_ model
 		return
 	}
 	return res[0], nil
+}
+
+func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.Country, error) {
+	path := fmt.Sprintf("/name/%s", name)
+
+	res, err := c.Get(ctx, path)
+	if err != nil {
+		return model.Country{}, fmt.Errorf("countries request failed: %w", err)
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return model.Country{}, fmt.Errorf("%w: countries API returned %d for name %q", ErrInvalidRequest, res.StatusCode, name)
+	}
+
+	var countries []model.Country
+	if err := json.NewDecoder(res.Body).Decode(&countries); err != nil {
+		return model.Country{}, fmt.Errorf("decode countries: %w", err)
+	}
+	if len(countries) == 0 {
+		return model.Country{}, fmt.Errorf("%w: %q", ErrCountryNotFound, name)
+	}
+	return countries[0], nil
 }
 
 func (c *CountryClientImpl) GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error) {

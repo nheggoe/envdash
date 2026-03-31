@@ -1,22 +1,140 @@
 package handler
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"envdash/internal/response"
 	"envdash/internal/service"
-	"envdash/internal/tmpdb"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
+// ==================== stub ====================
+
+type inMemoryRegistrationRepo struct {
+	data map[string]model.Registration
+}
+
+func (r *inMemoryRegistrationRepo) Set(_ context.Context, id string, reg model.Registration) error {
+	if _, ok := r.data[id]; !ok {
+		return repo.ErrNotFound
+	}
+	reg.ID = id
+	r.data[id] = reg
+	return nil
+}
+
+func newInMemoryRegistrationRepo() *inMemoryRegistrationRepo {
+	return &inMemoryRegistrationRepo{data: make(map[string]model.Registration)}
+}
+
+func (r *inMemoryRegistrationRepo) Create(_ context.Context, reg model.Registration) (string, error) {
+	id, err := generateTestID()
+	if err != nil {
+		return "", err
+	}
+	reg.ID = id
+	r.data[id] = reg
+	return id, nil
+}
+
+func (r *inMemoryRegistrationRepo) Get(_ context.Context, id string) (model.Registration, error) {
+	reg, ok := r.data[id]
+	if !ok {
+		return model.Registration{}, repo.ErrNotFound
+	}
+	return reg, nil
+}
+
+func (r *inMemoryRegistrationRepo) GetAll(_ context.Context) ([]model.Registration, error) {
+	regs := make([]model.Registration, 0, len(r.data))
+	for _, reg := range r.data {
+		regs = append(regs, reg)
+	}
+	return regs, nil
+}
+
+func (r *inMemoryRegistrationRepo) Update(_ context.Context, id string, fields map[string]any) error {
+	reg, ok := r.data[id]
+	if !ok {
+		return repo.ErrNotFound
+	}
+	if v, exists := fields["country"]; exists {
+		reg.Country, _ = v.(string)
+	}
+	if v, exists := fields["isoCode"]; exists {
+		reg.IsoCode, _ = v.(string)
+	}
+	r.data[id] = reg
+	return nil
+}
+
+func (r *inMemoryRegistrationRepo) Delete(_ context.Context, id string) error {
+	if _, ok := r.data[id]; !ok {
+		return repo.ErrNotFound
+	}
+	delete(r.data, id)
+	return nil
+}
+
+var _ repo.RegistrationRepo = (*inMemoryRegistrationRepo)(nil)
+
+func generateTestID() (string, error) {
+	b := make([]byte, 8) //nolint:mnd
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+type stubCountryResolver struct{}
+
+func (r *stubCountryResolver) GetByCode(_ context.Context, code string) (model.Country, error) {
+	countries := map[string]model.Country{
+		"NO": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Norway"}, CCA2: "NO"},
+		"SE": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Sweden"}, CCA2: "SE"},
+	}
+	c, ok := countries[code]
+	if !ok {
+		return model.Country{}, errors.New("country not found")
+	}
+	return c, nil
+}
+
+func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.Country, error) {
+	countries := map[string]model.Country{
+		"Norway": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Norway"}, CCA2: "NO"},
+		"Sweden": {Name: struct {
+			Common string `json:"common"`
+		}{Common: "Sweden"}, CCA2: "SE"},
+	}
+	c, ok := countries[name]
+	if !ok {
+		return model.Country{}, errors.New("country not found")
+	}
+	return c, nil
+}
+
+// ==================== test ====================
+
 func setupRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
-	repo := tmpdb.NewInMemoryRegistrationRepo()
-	svc := service.NewRegistrationService(repo)
-	return NewRegistrationHandler("", svc, service.NoopNotifier())
+	inMemoryRepo := newInMemoryRegistrationRepo()
+	svc := service.NewRegistrationService(inMemoryRepo, service.NoopNotifier(), &stubCountryResolver{})
+	return NewRegistrationHandler("", svc)
 }
 
 func doRequest(t *testing.T, handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -53,7 +171,7 @@ func createTestRegistration(t *testing.T, handler http.Handler, body string) mod
 	return reg
 }
 
-func TestRegister(t *testing.T) {
+func TestRegistrationHandler_Register(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 
 	tests := []struct {
@@ -118,7 +236,7 @@ func TestRegister(t *testing.T) {
 	}
 }
 
-func TestGetRegistration(t *testing.T) {
+func TestRegistrationHandler_GetByID(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO","features":{"temperature":true}}`)
 
@@ -152,7 +270,7 @@ func TestGetRegistration(t *testing.T) {
 	}
 }
 
-func TestGetAllRegistrations(t *testing.T) {
+func TestRegistrationHandler_GetAll(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 
 	// Empty list
@@ -175,7 +293,7 @@ func TestGetAllRegistrations(t *testing.T) {
 	}
 }
 
-func TestUpdateRegistration(t *testing.T) {
+func TestRegistrationHandler_Update(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
 
@@ -227,7 +345,59 @@ func TestUpdateRegistration(t *testing.T) {
 	}
 }
 
-func TestDeleteRegistration(t *testing.T) {
+func TestRegistrationHandler_Patch(t *testing.T) {
+	handler := setupRegistrationHandler(t)
+	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
+
+	tests := []struct {
+		name        string
+		id          string
+		body        string
+		contentType string
+		wantStatus  int
+	}{
+		{
+			name:        "valid patch country",
+			id:          created.ID,
+			body:        `{"country":"Sweden"}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusOK,
+		},
+		{
+			name:        "not found",
+			id:          "nonexistent",
+			body:        `{"country":"Sweden"}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusNotFound,
+		},
+		{
+			name:        "empty patch",
+			id:          created.ID,
+			body:        `{}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "wrong content type",
+			id:          created.ID,
+			body:        `{"country":"Sweden"}`,
+			contentType: "text/plain",
+			wantStatus:  http.StatusUnsupportedMediaType,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := doRequestWithContentType(t, handler, http.MethodPatch, "/registrations/"+tt.id+"/", tt.body, tt.contentType)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("expected status %d, got %d", tt.wantStatus, rec.Code)
+			}
+		})
+	}
+}
+
+func TestRegistrationHandler_Delete(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
 
@@ -251,7 +421,7 @@ func TestDeleteRegistration(t *testing.T) {
 	}
 }
 
-func TestMethodNotAllowed(t *testing.T) {
+func TestRegistrationHandler_MethodNotAllowed(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 
 	rec := doRequestWithContentType(t, handler, http.MethodPatch, "/registrations/", "", "")
