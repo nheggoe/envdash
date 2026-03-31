@@ -51,7 +51,7 @@ func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, lat, lon float64) 
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return -1, -1, fmt.Errorf("%w: %v", ErrOpenAQRequestFailed, err)
+		return -1, -1, fmt.Errorf("%w: %w", ErrOpenAQRequestFailed, err)
 	}
 
 	defer res.Body.Close()
@@ -62,7 +62,7 @@ func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, lat, lon float64) 
 
 	var data openAQResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return -1, -1, fmt.Errorf("%w: %v", ErrOpenAQDecodeFailed, err)
+		return -1, -1, fmt.Errorf("%w: %w", ErrOpenAQDecodeFailed, err)
 	}
 
 	var pm25Vals []float64

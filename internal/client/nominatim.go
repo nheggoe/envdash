@@ -70,7 +70,7 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNominatimRequestFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrNominatimRequestFailed, err)
 	}
 	defer res.Body.Close()
 
@@ -80,7 +80,7 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 
 	var data nominatimResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNominatimDecodeFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrNominatimDecodeFailed, err)
 	}
 	return data, nil
 }

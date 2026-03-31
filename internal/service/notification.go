@@ -16,7 +16,6 @@ import (
 )
 
 var (
-	ErrIncompleteInfo       = errors.New("incomplete info")
 	ErrNotificationNotFound = errors.New("notification not found")
 )
 
@@ -126,12 +125,7 @@ func (svc *NotificationImpl) Create(ctx context.Context, notification model.Noti
 	if err := notification.Validate(); err != nil {
 		return "", err
 	}
-
-	id, err := svc.repo.Create(ctx, notification)
-	if err != nil {
-		return "", fmt.Errorf("create notification: %w", err)
-	}
-	return id, nil
+	return svc.repo.Create(ctx, notification)
 }
 
 // GetByID retrieves a notification by its ID.
@@ -170,7 +164,7 @@ func (svc *NotificationImpl) Delete(ctx context.Context, id string) error {
 func (svc *NotificationImpl) DeleteMany(ctx context.Context, ids []string) error {
 	if err := svc.repo.DeleteMany(ctx, ids); err != nil {
 		if errors.Is(err, repo.ErrNotFound) {
-			return fmt.Errorf("%w: %v", ErrNotificationNotFound, err)
+			return fmt.Errorf("%w: %w", ErrNotificationNotFound, err)
 		}
 		return fmt.Errorf("delete notifications: %w", err)
 	}

@@ -37,6 +37,9 @@ const (
 )
 
 var (
+	ErrIncomplete = errors.New("incomplete notification")
+	ErrInvalid    = errors.New("invalid notification")
+
 	ErrMissingURL         = errors.New("missing URL")
 	ErrMissingEvent       = errors.New("missing event")
 	ErrInvalidURL         = errors.New("invalid URL format")
@@ -70,28 +73,26 @@ type Notification struct {
 // any field is invalid.
 func (notif *Notification) Validate() error {
 	if notif.URL == "" {
-		return ErrMissingURL
+		return fmt.Errorf("%w: %w", ErrIncomplete, ErrMissingURL)
 	}
 	if notif.Event == "" {
-		return ErrMissingEvent
+		return fmt.Errorf("%w: %w", ErrIncomplete, ErrMissingEvent)
 	}
-	const errTemplate = "%w: %q"
+	const errTemplate = "%w: %w: %q"
 	if _, err := url.Parse(notif.URL); err != nil {
-		return fmt.Errorf(errTemplate, ErrInvalidURL, notif.URL)
+		return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidURL, notif.URL)
 	}
 	if notif.CountryISOCode != "" && !util.IsValidCountryCode(notif.CountryISOCode) {
-		return fmt.Errorf(errTemplate, ErrInvalidCountryCode, notif.CountryISOCode)
+		return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidCountryCode, notif.CountryISOCode)
 	}
 	if notif.Threshold != nil {
-		switch notif.Threshold.Field {
-		case FieldPm25, FieldPm10, FieldTemperature, FieldPrecipitation:
-		default:
-			return fmt.Errorf(errTemplate, ErrInvalidField, notif.Threshold.Field)
+		predF := func(validField ThresholdField) bool { return notif.Threshold.Field == validField }
+		if !util.AnyMatch(predF, FieldPm25, FieldPm10, FieldTemperature, FieldPrecipitation) {
+			return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidField, notif.Threshold.Field)
 		}
-		switch notif.Threshold.Operator {
-		case OperatorGreaterThan, OperatorGreaterThanEqual, OperatorLessThan, OperatorLessThanEqual:
-		default:
-			return fmt.Errorf(errTemplate, ErrInvalidOperator, notif.Threshold.Operator)
+		predO := func(validOp Operator) bool { return notif.Threshold.Operator == validOp }
+		if !util.AnyMatch(predO, OperatorLessThan, OperatorLessThanEqual, OperatorGreaterThan, OperatorGreaterThanEqual) {
+			return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidOperator, notif.Threshold.Operator)
 		}
 	}
 	return nil

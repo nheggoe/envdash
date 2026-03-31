@@ -93,7 +93,7 @@ func registerNewWebhook(ctx context.Context, w http.ResponseWriter, svc service.
 	id, err := svc.Create(ctx, notification)
 	if err != nil {
 		switch {
-		case errors.Is(err, model.ErrInvalidURL), errors.Is(err, model.ErrMissingURL), errors.Is(err, model.ErrMissingEvent):
+		case errors.Is(err, model.ErrIncomplete):
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 		default:
 			slog.Error("failed to create new notification", "err", err)
