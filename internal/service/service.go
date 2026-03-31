@@ -34,6 +34,7 @@ func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 		openAQClient,
 		currencyClient,
 		cache,
+		notificationService,
 	)
 
 	health := NewHealthService(

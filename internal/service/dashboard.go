@@ -11,8 +11,10 @@ import (
 	"envdash/internal/repository"
 )
 
+// ErrInvalidCoordinates is returned when country coordinates are missing or invalid
 var ErrInvalidCoordinates = errors.New("invalid country coordinates")
 
+// Constants for validation, caching, and AQI thresholds
 const (
 	minCoordinates = 2
 	cacheTTL       = 2 * time.Hour
@@ -24,10 +26,17 @@ const (
 	aqiVeryUnhealthyMax = 250.4
 )
 
+// DashboardService defines the dashboard retrieval interface
 type DashboardService interface {
 	GetDashboard(ctx context.Context, id string) (model.Dashboard, error)
 }
 
+// dashboardService acts as the orchestrator for building dashboards
+// It coordinates:
+// - registration repo (config)
+// - external API clients
+// - cache (Firestore)
+// - notifier (webhooks)
 type dashboardService struct {
 	regRepo        RegistrationRepo
 	countryClient  client.CountryClient
@@ -35,8 +44,10 @@ type dashboardService struct {
 	openAQClient   client.OpenAQClient
 	currencyClient client.CurrencyClient
 	cache          *repository.CacheRepo
+	notifier       Notifier
 }
 
+// NewDashboardService initializes a new dashboard service with all dependencies
 func NewDashboardService(
 	regRepo RegistrationRepo,
 	countryClient client.CountryClient,
@@ -44,6 +55,7 @@ func NewDashboardService(
 	openAQClient client.OpenAQClient,
 	currencyClient client.CurrencyClient,
 	cache *repository.CacheRepo,
+	notifier Notifier,
 ) DashboardService {
 	return &dashboardService{
 		regRepo:        regRepo,
@@ -52,9 +64,11 @@ func NewDashboardService(
 		openAQClient:   openAQClient,
 		currencyClient: currencyClient,
 		cache:          cache,
+		notifier:       notifier,
 	}
 }
 
+// GetDashboard builds a dashboard from stored config and external data
 func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.Dashboard, error) {
 
 	reg, err := s.regRepo.Get(ctx, id)
@@ -62,7 +76,7 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		return model.Dashboard{}, fmt.Errorf("get registration: %w", err)
 	}
 
-	// --- COUNTRY (CACHED)
+	// Fetch country data (cached since it's reused a lot)
 	var country model.Country
 	key := "country:" + reg.IsoCode
 
@@ -76,6 +90,7 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		_ = s.cache.SetCache(ctx, key, country, cacheTTL)
 	}
 
+	// Ensure we have valid coordinates before using them
 	if len(country.LatLng) < minCoordinates {
 		return model.Dashboard{}, ErrInvalidCoordinates
 	}
@@ -83,6 +98,7 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	lat := country.LatLng[0]
 	lon := country.LatLng[1]
 
+	// Initialize response
 	dashboard := model.Dashboard{
 		Country:       reg.Country,
 		IsoCode:       reg.IsoCode,
@@ -90,14 +106,22 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		LastRetrieval: time.Now().Format(timeFormat),
 	}
 
+	// Populate dashboard fields step by step
 	s.populateCountryData(&dashboard, reg, country, lat, lon)
 	s.populateWeather(ctx, &dashboard, reg, lat, lon)
 	s.populateAirQuality(ctx, &dashboard, reg, lat, lon)
 	s.populateCurrency(ctx, &dashboard, reg, country)
 
+	// Trigger threshold events before invoke
+	s.checkThresholds(ctx, reg, dashboard)
+
+	// Always trigger INVOKE event
+	s.notifier.Notify(ctx, model.EventInvoke, reg.IsoCode)
+
 	return dashboard, nil
 }
 
+// populateCountryData fills static country fields
 func (s *dashboardService) populateCountryData(
 	d *model.Dashboard,
 	reg model.Registration,
@@ -127,6 +151,7 @@ func (s *dashboardService) populateCountryData(
 	}
 }
 
+// populateWeather fetches and averages forecast data (cached)
 func (s *dashboardService) populateWeather(
 	ctx context.Context,
 	d *model.Dashboard,
@@ -168,6 +193,7 @@ func (s *dashboardService) populateWeather(
 	}
 }
 
+// populateAirQuality fetches AQ data and computes AQI level
 func (s *dashboardService) populateAirQuality(
 	ctx context.Context,
 	d *model.Dashboard,
@@ -190,6 +216,7 @@ func (s *dashboardService) populateAirQuality(
 		var err error
 		pm25, pm10, err = s.openAQClient.GetAirQuality(ctx, lat, lon)
 		if err != nil {
+			// fallback when API fails
 			pm25, pm10 = -1, -1
 		}
 		_ = s.cache.SetCache(ctx, key, map[string]float64{
@@ -210,6 +237,7 @@ func (s *dashboardService) populateAirQuality(
 	}
 }
 
+// populateCurrency converts base currency to requested targets (cached)
 func (s *dashboardService) populateCurrency(
 	ctx context.Context,
 	d *model.Dashboard,
@@ -244,6 +272,63 @@ func (s *dashboardService) populateCurrency(
 	d.Features.TargetCurrencies = rates
 }
 
+// checkThresholds evaluates threshold-based webhook triggers
+func (s *dashboardService) checkThresholds(
+	ctx context.Context,
+	reg model.Registration,
+	d model.Dashboard,
+) {
+	impl, ok := s.notifier.(*NotificationImpl)
+	if !ok {
+		return
+	}
+
+	notes, err := impl.repo.GetByEvent(ctx, "THRESHOLD")
+	if err != nil {
+		return
+	}
+
+	for _, n := range notes {
+		if n.Country != "" && n.Country != reg.IsoCode {
+			continue
+		}
+
+		switch n.Threshold.Field {
+
+		case "pm25":
+			if d.Features.AirQuality != nil &&
+				compare(d.Features.AirQuality.PM25, n.Threshold.Operator, n.Threshold.Value) {
+				s.notifier.Notify(ctx, model.EventThreshold, reg.IsoCode)
+			}
+
+		case "temperature":
+			if d.Features.Temperature != nil &&
+				compare(*d.Features.Temperature, n.Threshold.Operator, n.Threshold.Value) {
+				s.notifier.Notify(ctx, model.EventThreshold, reg.IsoCode)
+			}
+
+		case "precipitation":
+			if d.Features.Precipitation != nil &&
+				compare(*d.Features.Precipitation, n.Threshold.Operator, n.Threshold.Value) {
+				s.notifier.Notify(ctx, model.EventThreshold, reg.IsoCode)
+			}
+		}
+	}
+}
+
+// compare applies threshold operators
+func compare(val float64, op string, threshold float64) bool {
+	switch op {
+	case ">":
+		return val > threshold
+	case "<":
+		return val < threshold
+	default:
+		return false
+	}
+}
+
+// mean computes average of values
 func mean(values []float64) float64 {
 	var sum float64
 	for _, v := range values {
@@ -252,6 +337,7 @@ func mean(values []float64) float64 {
 	return sum / float64(len(values))
 }
 
+// computeAQILevel maps PM2.5 to AQI category
 func computeAQILevel(pm25 float64) string {
 	switch {
 	case pm25 <= aqiGoodMax:
