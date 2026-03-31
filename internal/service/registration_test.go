@@ -7,7 +7,9 @@ import (
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 )
 
 // inMemoryRegistrationRepo is a test stub implementing RegistrationRepo.
@@ -118,6 +120,33 @@ func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.C
 		}
 	}
 	return model.Country{}, errors.New("country not found")
+}
+
+type recordedNotification struct {
+	event   model.Event
+	country string
+}
+
+type recordingNotifier struct {
+	mu      sync.Mutex
+	records []recordedNotification
+}
+
+func (n *recordingNotifier) Notify(_ context.Context, event model.Event, country string, _ time.Time) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.records = append(n.records, recordedNotification{event: event, country: country})
+}
+
+func (n *recordingNotifier) CheckThresholds(context.Context, string, model.DashboardFeature) {}
+
+func (n *recordingNotifier) Last() (recordedNotification, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if len(n.records) == 0 {
+		return recordedNotification{}, false
+	}
+	return n.records[len(n.records)-1], true
 }
 
 // ==================== Tests ====================
@@ -317,6 +346,62 @@ func TestRegistrationService_Delete(t *testing.T) {
 				t.Errorf("wantErr=%v, got err=%v", tt.wantErr, err)
 			}
 		})
+	}
+}
+
+func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testing.T) {
+	repo := newInMemoryRegistrationRepo()
+	notifier := &recordingNotifier{}
+	svc := NewRegistrationService(repo, notifier, newStubCountryResolver())
+	ctx := t.Context()
+
+	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
+	if err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+
+	err = svc.Update(ctx, created.ID, map[string]any{"features": model.Features{Capital: true}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	record, ok := notifier.Last()
+	if !ok {
+		t.Fatal("expected notification to be recorded")
+	}
+	if record.event != model.EventChange {
+		t.Fatalf("expected event %q, got %q", model.EventChange, record.event)
+	}
+	if record.country != "NO" {
+		t.Fatalf("expected country %q, got %q", "NO", record.country)
+	}
+}
+
+func TestRegistrationService_Delete_UsesStoredISOCodeForNotification(t *testing.T) {
+	repo := newInMemoryRegistrationRepo()
+	notifier := &recordingNotifier{}
+	svc := NewRegistrationService(repo, notifier, newStubCountryResolver())
+	ctx := t.Context()
+
+	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
+	if err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+
+	err = svc.Delete(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	record, ok := notifier.Last()
+	if !ok {
+		t.Fatal("expected notification to be recorded")
+	}
+	if record.event != model.EventDelete {
+		t.Fatalf("expected event %q, got %q", model.EventDelete, record.event)
+	}
+	if record.country != "NO" {
+		t.Fatalf("expected country %q, got %q", "NO", record.country)
 	}
 }
 

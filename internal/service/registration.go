@@ -135,6 +135,14 @@ func (s *RegistrationImpl) GetAll(ctx context.Context) ([]model.Registration, er
 // If only one of country/isoCode is provided, the other is cleared
 // to prevent stale mismatches.
 func (s *RegistrationImpl) Update(ctx context.Context, id string, fields map[string]any) error {
+	reg, err := s.repo.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
+		}
+		return fmt.Errorf("get registration %q: %w", id, err)
+	}
+
 	_, hasCountry := fields["country"]
 	_, hasIsoCode := fields["isoCode"]
 
@@ -143,6 +151,20 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, fields map[str
 	}
 	if hasIsoCode && !hasCountry {
 		fields["country"] = ""
+	}
+
+	updatedCountry := reg.Country
+	if country, ok := fields["country"].(string); ok {
+		updatedCountry = country
+	}
+
+	updatedISOCode := reg.IsoCode
+	if isoCode, ok := fields["isoCode"].(string); ok {
+		updatedISOCode = isoCode
+	}
+
+	if err := s.validateCountry(ctx, updatedCountry, updatedISOCode); err != nil {
+		return err
 	}
 
 	fields["lastChange"] = util.FormatTime(time.Now())
@@ -154,13 +176,20 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, fields map[str
 		return fmt.Errorf("update registration %q: %w", id, err)
 	}
 
-	isoCode, _ := fields["isoCode"].(string)
-	s.notifier.Notify(ctx, model.EventChange, isoCode, time.Now())
+	s.notifier.Notify(ctx, model.EventChange, updatedISOCode, time.Now())
 	return nil
 }
 
 // Delete removes a registration with the given ID from the repository. Returns an error if the record is not found or fails to delete.
 func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
+	reg, err := s.repo.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
+		}
+		return fmt.Errorf("get registration %q: %w", id, err)
+	}
+
 	if err := s.repo.Delete(ctx, id); err != nil {
 		if errors.Is(err, repo.ErrNotFound) {
 			return fmt.Errorf("%w %q", ErrRegistrationNotFound, id)
@@ -168,6 +197,6 @@ func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("delete registration %q: %w", id, err)
 	}
 
-	s.notifier.Notify(ctx, model.EventDelete, "", time.Now())
+	s.notifier.Notify(ctx, model.EventDelete, reg.IsoCode, time.Now())
 	return nil
 }

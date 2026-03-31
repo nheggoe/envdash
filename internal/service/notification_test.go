@@ -159,6 +159,9 @@ func TestNotificationService_Notify(t *testing.T) {
 		if got.ID != "n-1" {
 			t.Errorf("expected ID %q, got %q", "n-1", got.ID)
 		}
+		if got.Country != "SE" {
+			t.Errorf("expected payload country %q, got %q", "SE", got.Country)
+		}
 	})
 
 	t.Run("country mismatch skipped", func(t *testing.T) {
@@ -390,5 +393,95 @@ func TestNotificationService_CountWebhooks(t *testing.T) {
 	}
 	if count != 3 {
 		t.Errorf("expected 3, got %d", count)
+	}
+}
+
+func TestNotificationService_CheckThresholds(t *testing.T) {
+	events := make(chan webhookPayload, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer r.Body.Close()
+
+		var payload webhookPayload
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		events <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	inMemRepo := newInMemoryNotificationRepo(
+		model.Notification{
+			ID:             "n-1",
+			URL:            srv.URL,
+			Event:          model.EventThreshold,
+			CountryISOCode: "NO",
+			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: 30},
+		},
+		model.Notification{
+			ID:             "n-2",
+			URL:            srv.URL,
+			Event:          model.EventThreshold,
+			CountryISOCode: "NO",
+			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: 35},
+		},
+		model.Notification{
+			ID:             "n-3",
+			URL:            srv.URL,
+			Event:          model.EventThreshold,
+			CountryISOCode: "SE",
+			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: 30},
+		},
+	)
+	svc := NewNotificationService(inMemRepo)
+
+	svc.CheckThresholds(t.Context(), "NO", model.DashboardFeature{
+		AirQuality: &model.AirQuality{PM25: 40, PM10: 20},
+	})
+
+	var received []webhookPayload
+	for len(received) < 2 {
+		select {
+		case event := <-events:
+			received = append(received, event)
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for threshold notifications, got %d", len(received))
+		}
+	}
+
+	select {
+	case event := <-events:
+		t.Fatalf("expected exactly 2 threshold notifications, got extra %+v", event)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	gotByID := map[string]webhookPayload{}
+	for _, event := range received {
+		gotByID[event.ID] = event
+		if event.Event != model.EventThreshold {
+			t.Fatalf("expected THRESHOLD event, got %q", event.Event)
+		}
+		if event.Country != "NO" {
+			t.Fatalf("expected payload country %q, got %q", "NO", event.Country)
+		}
+		if event.Details == nil {
+			t.Fatal("expected threshold details in webhook payload")
+		}
+		if event.Details.Field != "pm25" {
+			t.Fatalf("expected field %q, got %q", "pm25", event.Details.Field)
+		}
+		if event.Details.Operator != ">" {
+			t.Fatalf("expected operator %q, got %q", ">", event.Details.Operator)
+		}
+		if event.Details.MeasuredValue != 40 {
+			t.Fatalf("expected measured value 40, got %v", event.Details.MeasuredValue)
+		}
+	}
+
+	if gotByID["n-1"].Details == nil || gotByID["n-1"].Details.Threshold != 30 {
+		t.Fatalf("expected n-1 threshold value 30, got %+v", gotByID["n-1"].Details)
+	}
+	if gotByID["n-2"].Details == nil || gotByID["n-2"].Details.Threshold != 35 {
+		t.Fatalf("expected n-2 threshold value 35, got %+v", gotByID["n-2"].Details)
 	}
 }

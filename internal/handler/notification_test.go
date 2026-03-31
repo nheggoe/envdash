@@ -34,8 +34,8 @@ func (s *notificationServiceStub) Notify(context.Context, model.Event, string, t
 func (s *notificationServiceStub) CheckThresholds(context.Context, string, model.DashboardFeature) {}
 
 func (s *notificationServiceStub) Create(_ context.Context, n model.Notification) (string, error) {
-	if n.URL == "" || n.Event == "" {
-		return "", fmt.Errorf("%w: missing required fields", model.ErrIncomplete)
+	if err := n.Validate(); err != nil {
+		return "", err
 	}
 	id := fmt.Sprintf("id-%d", len(s.notifications)+1)
 	n.ID = id
@@ -191,6 +191,11 @@ func TestNotificationHandler_Register(t *testing.T) {
 		{
 			name:       "missing fields",
 			body:       `{"url":""}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "invalid country",
+			body:       `{"url":"https://example.com","country":"123","event":"REGISTER"}`,
 			wantStatus: http.StatusBadRequest,
 		},
 		{
