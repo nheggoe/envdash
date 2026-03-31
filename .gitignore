@@ -53,3 +53,5 @@ http-client.private.env.json
 .LSOverride
 
 firebase-debug.log
+
+.vscode/

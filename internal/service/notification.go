@@ -1,108 +1,149 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"envdash/internal/model"
+	"envdash/internal/repo"
+	"envdash/internal/util"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
+	"time"
 )
 
 var (
 	ErrNotificationNotFound = errors.New("notification not found")
-	ErrMissingURL           = errors.New("url is required")
-	ErrMissingEvent         = errors.New("event is required")
 )
+
+const defaultNotificationTimeout = 5 * time.Second
 
 // Notifier is the interface for firing webhook events.
 // Any service that needs to trigger notifications depends on this.
 type Notifier interface {
-	Notify(ctx context.Context, event model.Event, country string)
-}
-
-// NotificationRepo defines the persistence contract for notifications.
-type NotificationRepo interface {
-	Create(ctx context.Context, notification model.Notification) (string, error)
-	Get(ctx context.Context, id string) (model.Notification, error)
-	GetAll(ctx context.Context) ([]model.Notification, error)
-	GetByEvent(ctx context.Context, event string) ([]model.Notification, error)
-	Delete(ctx context.Context, id string) error
-	CountWebhooks(ctx context.Context) (int, error)
+	Notify(ctx context.Context, event model.Event, country string, timeStamp time.Time)
+	CheckThresholds(ctx context.Context, isoCode string, features model.DashboardFeature)
 }
 
 // NotificationService defines the business logic for managing webhooks.
 type NotificationService interface {
+	// Notifier is the interface for firing webhook events.
+	// Any service that needs to trigger notifications depends on this.
 	Notifier
+	// Create registers a new notification and returns its unique identifier or an error if the operation fails.
 	Create(ctx context.Context, notification model.Notification) (string, error)
+	// GetByID retrieves a notification by its unique identifier. Returns the notification or an error if not found.
 	GetByID(ctx context.Context, id string) (model.Notification, error)
+	// GetAll retrieves all registered notifications from the data source. Returns a slice of notifications or an error.
 	GetAll(ctx context.Context) ([]model.Notification, error)
+	// Delete removes a notification from the data source using its unique identifier. Returns an error if the operation fails.
 	Delete(ctx context.Context, id string) error
+	// DeleteMany removes multiple notifications atomically. If one id is invalid/missing, none are deleted.
+	DeleteMany(ctx context.Context, ids []string) error
+	// CountWebhooks returns the total number of registered webhooks or an error if the operation fails.
 	CountWebhooks(ctx context.Context) (int, error)
 }
 
 // NotificationImpl implements NotificationService.
 type NotificationImpl struct {
-	repo NotificationRepo
+	repo repo.NotificationRepo
 }
 
 // NewNotificationService initializes a NotificationService with the provided repo.
-func NewNotificationService(repo NotificationRepo) NotificationService {
+func NewNotificationService(repo repo.NotificationRepo) NotificationService {
 	return &NotificationImpl{repo: repo}
 }
 
 // Notify dispatches webhook POSTs to all registered listeners matching the event and country.
-func (s *NotificationImpl) Notify(ctx context.Context, event model.Event, country string) {
-	notes, err := s.repo.GetByEvent(ctx, string(event))
+func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, countryISOCode string, timeStamp time.Time) {
+	subscribers, err := svc.repo.GetByEvent(ctx, event)
 	if err != nil {
-		slog.Error("failed to get notifications", "event", event, "error", err)
+		slog.Error("failed to fetch subscribers", "event", event, "error", err)
 		return
 	}
 
-	for _, n := range notes {
-		if n.Country != "" && n.Country != country {
-			continue
+	ctx = context.WithoutCancel(ctx)
+
+	for _, sub := range subscribers {
+		if sub.CountryISOCode == "" || strings.EqualFold(sub.CountryISOCode, countryISOCode) {
+			go postToSubscriber(ctx, sub, timeStamp)
 		}
-		go func(webhookID, url string) {
-			// #nosec G107 - The URL comes from our own Firestore database and is controlled.
-			resp, err := http.Post(url, "application/json", nil)
-			if err != nil {
-				slog.Error("webhook dispatch failed", "id", webhookID, "url", url, "error", err)
-				return
-			}
-			defer resp.Body.Close()
-		}(n.ID, n.URL)
 	}
+}
+
+type webhookPayload struct {
+	ID      string      `json:"id"`
+	Country string      `json:"country"`
+	Event   model.Event `json:"event"`
+	Time    string      `json:"time"`
+	Details *struct {
+		Field         string  `json:"field"`
+		Operator      string  `json:"operator"`
+		Threshold     float64 `json:"threshold"`
+		MeasuredValue float64 `json:"measuredValue"`
+	} `json:"details,omitempty"`
+}
+
+func toWebhookPayload(notification model.Notification, timeStamp time.Time) webhookPayload {
+	return webhookPayload{
+		ID:      notification.ID,
+		Country: notification.CountryISOCode,
+		Event:   notification.Event,
+		Time:    util.FormatTime(timeStamp),
+	}
+}
+
+func postToSubscriber(ctx context.Context, notification model.Notification, timeStamp time.Time) {
+	ctx, cancel := context.WithTimeout(ctx, defaultNotificationTimeout)
+	defer cancel()
+
+	jsonByte, err := json.Marshal(toWebhookPayload(notification, timeStamp))
+	if err != nil {
+		slog.Error("failed to marshal notification", "notification", notification, "error", err)
+		return
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, notification.URL, bytes.NewReader(jsonByte))
+	if err != nil {
+		slog.Error("failed to create a request", "url", notification.URL, "error", err)
+		return
+	}
+
+	client := http.DefaultClient
+	resp, err := client.Do(req)
+	if err != nil {
+		slog.Error("failed to notify subscriber", "id", notification.ID, "error", err)
+		return
+	}
+	defer resp.Body.Close()
 }
 
 // Create validates and stores a new webhook registration.
-func (s *NotificationImpl) Create(ctx context.Context, notification model.Notification) (string, error) {
-	if notification.URL == "" {
-		return "", ErrMissingURL
+func (svc *NotificationImpl) Create(ctx context.Context, notification model.Notification) (string, error) {
+	if err := notification.Validate(); err != nil {
+		return "", err
 	}
-	if notification.Event == "" {
-		return "", ErrMissingEvent
-	}
-
-	id, err := s.repo.Create(ctx, notification)
-	if err != nil {
-		return "", fmt.Errorf("create notification: %w", err)
-	}
-	return id, nil
+	return svc.repo.Create(ctx, notification)
 }
 
 // GetByID retrieves a notification by its ID.
-func (s *NotificationImpl) GetByID(ctx context.Context, id string) (model.Notification, error) {
-	n, err := s.repo.Get(ctx, id)
+func (svc *NotificationImpl) GetByID(ctx context.Context, id string) (model.Notification, error) {
+	n, err := svc.repo.Get(ctx, id)
 	if err != nil {
-		return model.Notification{}, fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
+		if errors.Is(err, repo.ErrNotFound) {
+			return model.Notification{}, fmt.Errorf("%w %q", ErrNotificationNotFound, id)
+		}
+		return model.Notification{}, fmt.Errorf("get notification %q: %w", id, err)
 	}
 	return n, nil
 }
 
 // GetAll retrieves all notification registrations.
-func (s *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, error) {
-	notes, err := s.repo.GetAll(ctx)
+func (svc *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, error) {
+	notes, err := svc.repo.GetAll(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get all notifications: %w", err)
 	}
@@ -110,16 +151,83 @@ func (s *NotificationImpl) GetAll(ctx context.Context) ([]model.Notification, er
 }
 
 // Delete removes a notification registration.
-func (s *NotificationImpl) Delete(ctx context.Context, id string) error {
-	if err := s.repo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("%w %q: %v", ErrNotificationNotFound, id, err)
+func (svc *NotificationImpl) Delete(ctx context.Context, id string) error {
+	if err := svc.repo.Delete(ctx, id); err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w %q", ErrNotificationNotFound, id)
+		}
+		return fmt.Errorf("delete notification %q: %w", id, err)
+	}
+	return nil
+}
+
+// DeleteMany removes notification registrations atomically.
+func (svc *NotificationImpl) DeleteMany(ctx context.Context, ids []string) error {
+	if err := svc.repo.DeleteMany(ctx, ids); err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w: %w", ErrNotificationNotFound, err)
+		}
+		return fmt.Errorf("delete notifications: %w", err)
 	}
 	return nil
 }
 
 // CountWebhooks returns the total number of registered webhooks.
-func (s *NotificationImpl) CountWebhooks(ctx context.Context) (int, error) {
-	return s.repo.CountWebhooks(ctx)
+func (svc *NotificationImpl) CountWebhooks(ctx context.Context) (int, error) {
+	return svc.repo.CountWebhooks(ctx)
+}
+
+// CheckThresholds evaluates threshold-based webhook triggers against dashboard features.
+func (svc *NotificationImpl) CheckThresholds(ctx context.Context, isoCode string, features model.DashboardFeature) {
+	notes, err := svc.repo.GetByEvent(ctx, model.EventThreshold)
+	if err != nil {
+		slog.Error("failed to fetch threshold notifications", "error", err)
+		return
+	}
+
+	timeStamp := time.Now()
+
+	for _, n := range notes {
+		if n.CountryISOCode != "" && n.CountryISOCode != isoCode {
+			continue
+		}
+		if n.Threshold == nil {
+			continue
+		}
+		if matchesThreshold(n, features) {
+			svc.Notify(ctx, model.EventThreshold, isoCode, timeStamp)
+		}
+	}
+}
+
+func matchesThreshold(n model.Notification, f model.DashboardFeature) bool {
+	switch n.Threshold.Field {
+	case model.FieldPm25:
+		return f.AirQuality != nil && compare(f.AirQuality.PM25, n.Threshold.Operator, n.Threshold.Value)
+	case model.FieldPm10:
+		return f.AirQuality != nil && compare(f.AirQuality.PM10, n.Threshold.Operator, n.Threshold.Value)
+	case model.FieldTemperature:
+		return f.Temperature != nil && compare(*f.Temperature, n.Threshold.Operator, n.Threshold.Value)
+	case model.FieldPrecipitation:
+		return f.Precipitation != nil && compare(*f.Precipitation, n.Threshold.Operator, n.Threshold.Value)
+	default:
+		return false
+	}
+}
+
+func compare(val float64, op model.Operator, threshold float64) bool {
+	switch op {
+	case model.OperatorLessThan:
+		return val < threshold
+	case model.OperatorLessThanEqual:
+		return val <= threshold
+	case model.OperatorGreaterThan:
+		return val > threshold
+	case model.OperatorGreaterThanEqual:
+		return val >= threshold
+	default:
+		return false
+	}
 }
 
 // noopNotifier is used when no notification service is available.
@@ -127,7 +235,8 @@ var _ Notifier = (*noopNotifier)(nil)
 
 type noopNotifier struct{}
 
-func (n *noopNotifier) Notify(context.Context, model.Event, string) {}
+func (n *noopNotifier) Notify(context.Context, model.Event, string, time.Time)          {}
+func (n *noopNotifier) CheckThresholds(context.Context, string, model.DashboardFeature) {}
 
 // NoopNotifier returns a Notifier that does nothing. Useful for testing.
 func NoopNotifier() Notifier {

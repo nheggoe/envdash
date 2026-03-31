@@ -15,4 +15,8 @@ linters:
       exclude-functions:
         - (net/http.ResponseWriter).Write
         - (io.Closer).Close
-        - (*envdash/internal/repository.Firestore).Close
+        - (*envdash/internal/firestore.Firestore).Close
+  exclusions:
+    rules:
+      - linters: [err113, goconst, gosec]
+        path: _test\.go

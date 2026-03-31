@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"envdash/internal/config"
+	"envdash/internal/firestore"
 	"envdash/internal/middleware"
-	"envdash/internal/repository"
 	"envdash/internal/response"
 	"envdash/internal/router"
 	"envdash/internal/server"
@@ -28,15 +28,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fs := repository.MustFirestore(ctx, cfg.Database)
+	fs := firestore.MustFirestore(ctx, cfg.Database)
 	defer fs.Close()
 
 	services := service.InitServices(cfg.Service, fs)
 
 	chained := middleware.Chain(
-		middleware.Recover,
-		middleware.CleanURL,
+		middleware.SetRequestID,
 		middleware.Logging,
+		middleware.CleanURL,
+		middleware.Recover,
 	)
 
 	mux := chained(router.New(cfg.Router, services))

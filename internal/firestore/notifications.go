@@ -1,8 +1,9 @@
-package repository
+package firestore
 
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/repo"
 	"errors"
 	"fmt"
 
@@ -38,7 +39,7 @@ func (r *NotificationRepo) Get(ctx context.Context, id string) (model.Notificati
 	doc, err := r.client.Collection(collectionNotifications).Doc(id).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return model.Notification{}, ErrNotFound
+			return model.Notification{}, repo.ErrNotFound
 		}
 		return model.Notification{}, fmt.Errorf("failed to get notification: %w", err)
 	}
@@ -76,7 +77,7 @@ func (r *NotificationRepo) GetAll(ctx context.Context) ([]model.Notification, er
 }
 
 // GetByEvent retrieves all webhooks subscribed to a specific event type.
-func (r *NotificationRepo) GetByEvent(ctx context.Context, event string) ([]model.Notification, error) {
+func (r *NotificationRepo) GetByEvent(ctx context.Context, event model.Event) ([]model.Notification, error) {
 	iter := r.client.Collection(collectionNotifications).Where("event", "==", event).Documents(ctx)
 	defer iter.Stop()
 	var notes []model.Notification
@@ -103,12 +104,45 @@ func (r *NotificationRepo) Delete(ctx context.Context, id string) error {
 	_, err := docRef.Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return ErrNotFound
+			return repo.ErrNotFound
 		}
 		return fmt.Errorf("failed to verify notification existence: %w", err)
 	}
 	if _, err := docRef.Delete(ctx); err != nil {
 		return fmt.Errorf("failed to delete notification: %w", err)
+	}
+	return nil
+}
+
+// DeleteMany removes multiple webhook registrations atomically. If any ID does
+// not exist, no deletion is committed.
+func (r *NotificationRepo) DeleteMany(ctx context.Context, ids []string) error {
+	err := r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		docRefs := make([]*firestore.DocumentRef, 0, len(ids))
+		for _, id := range ids {
+			docRef := r.client.Collection(collectionNotifications).Doc(id)
+			doc, err := tx.Get(docRef)
+			if err != nil {
+				if status.Code(err) == codes.NotFound {
+					return fmt.Errorf("%w %q", repo.ErrNotFound, id)
+				}
+				return fmt.Errorf("failed to verify notification existence: %w", err)
+			}
+			if !doc.Exists() {
+				return fmt.Errorf("%w %q", repo.ErrNotFound, id)
+			}
+			docRefs = append(docRefs, docRef)
+		}
+
+		for _, docRef := range docRefs {
+			if err := tx.Delete(docRef); err != nil {
+				return fmt.Errorf("failed to stage notification delete: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to delete notifications in transaction: %w", err)
 	}
 	return nil
 }

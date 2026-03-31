@@ -2,13 +2,14 @@ package service
 
 import (
 	"context"
+	"envdash/internal/util"
 	"errors"
 	"fmt"
 	"time"
 
 	"envdash/internal/client"
 	"envdash/internal/model"
-	"envdash/internal/repository"
+	"envdash/internal/repo"
 )
 
 // ErrInvalidCoordinates is returned when country coordinates are missing or invalid
@@ -38,23 +39,23 @@ type DashboardService interface {
 // - cache (Firestore)
 // - notifier (webhooks)
 type dashboardService struct {
-	regRepo        RegistrationRepo
+	regRepo        repo.RegistrationRepo
 	countryClient  client.CountryClient
 	meteoClient    client.MeteoClient
 	openAQClient   client.OpenAQClient
 	currencyClient client.CurrencyClient
-	cache          *repository.CacheRepo
+	cache          repo.CacheRepo
 	notifier       Notifier
 }
 
 // NewDashboardService initializes a new dashboard service with all dependencies
 func NewDashboardService(
-	regRepo RegistrationRepo,
+	regRepo repo.RegistrationRepo,
 	countryClient client.CountryClient,
 	meteoClient client.MeteoClient,
 	openAQClient client.OpenAQClient,
 	currencyClient client.CurrencyClient,
-	cache *repository.CacheRepo,
+	cache repo.CacheRepo,
 	notifier Notifier,
 ) DashboardService {
 	return &dashboardService{
@@ -98,12 +99,14 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	lat := country.LatLng[0]
 	lon := country.LatLng[1]
 
+	timeStamp := time.Now()
+
 	// Initialize response
 	dashboard := model.Dashboard{
 		Country:       reg.Country,
 		IsoCode:       reg.IsoCode,
 		Features:      model.DashboardFeature{},
-		LastRetrieval: time.Now().Format(timeFormat),
+		LastRetrieval: util.FormatTime(timeStamp),
 	}
 
 	// Populate dashboard fields step by step
@@ -113,10 +116,10 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	s.populateCurrency(ctx, &dashboard, reg, country)
 
 	// Trigger threshold events before invoke
-	s.checkThresholds(ctx, reg, dashboard)
+	s.notifier.CheckThresholds(ctx, reg.IsoCode, dashboard.Features)
 
 	// Always trigger INVOKE event
-	s.notifier.Notify(ctx, model.EventInvoke, reg.IsoCode)
+	s.notifier.Notify(ctx, model.EventInvoke, reg.IsoCode, timeStamp)
 
 	return dashboard, nil
 }
@@ -129,18 +132,15 @@ func (s *dashboardService) populateCountryData(
 	lat, lon float64,
 ) {
 	if reg.Features.Capital && len(country.Capital) > 0 {
-		c := country.Capital[0]
-		d.Features.Capital = &c
+		d.Features.Capital = new(country.Capital[0])
 	}
 
 	if reg.Features.Population {
-		p := country.Population
-		d.Features.Population = &p
+		d.Features.Population = new(country.Population)
 	}
 
 	if reg.Features.Area {
-		a := country.Area
-		d.Features.Area = &a
+		d.Features.Area = new(country.Area)
 	}
 
 	if reg.Features.Coordinates {
@@ -183,13 +183,11 @@ func (s *dashboardService) populateWeather(
 	}
 
 	if reg.Features.Temperature && len(temps) > 0 {
-		t := mean(temps)
-		d.Features.Temperature = &t
+		d.Features.Temperature = new(mean(temps))
 	}
 
 	if reg.Features.Precipitation && len(precs) > 0 {
-		p := mean(precs)
-		d.Features.Precipitation = &p
+		d.Features.Precipitation = new(mean(precs))
 	}
 }
 
@@ -270,62 +268,6 @@ func (s *dashboardService) populateCurrency(
 	}
 
 	d.Features.TargetCurrencies = rates
-}
-
-// checkThresholds evaluates threshold-based webhook triggers
-func (s *dashboardService) checkThresholds(
-	ctx context.Context,
-	reg model.Registration,
-	d model.Dashboard,
-) {
-	impl, ok := s.notifier.(*NotificationImpl)
-	if !ok {
-		return
-	}
-
-	notes, err := impl.repo.GetByEvent(ctx, "THRESHOLD")
-	if err != nil {
-		return
-	}
-
-	for _, n := range notes {
-		if n.Country != "" && n.Country != reg.IsoCode {
-			continue
-		}
-
-		switch n.Threshold.Field {
-
-		case "pm25":
-			if d.Features.AirQuality != nil &&
-				compare(d.Features.AirQuality.PM25, n.Threshold.Operator, n.Threshold.Value) {
-				s.notifier.Notify(ctx, model.EventThreshold, reg.IsoCode)
-			}
-
-		case "temperature":
-			if d.Features.Temperature != nil &&
-				compare(*d.Features.Temperature, n.Threshold.Operator, n.Threshold.Value) {
-				s.notifier.Notify(ctx, model.EventThreshold, reg.IsoCode)
-			}
-
-		case "precipitation":
-			if d.Features.Precipitation != nil &&
-				compare(*d.Features.Precipitation, n.Threshold.Operator, n.Threshold.Value) {
-				s.notifier.Notify(ctx, model.EventThreshold, reg.IsoCode)
-			}
-		}
-	}
-}
-
-// compare applies threshold operators
-func compare(val float64, op string, threshold float64) bool {
-	switch op {
-	case ">":
-		return val > threshold
-	case "<":
-		return val < threshold
-	default:
-		return false
-	}
 }
 
 // mean computes average of values

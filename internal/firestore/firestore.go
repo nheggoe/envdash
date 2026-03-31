@@ -1,11 +1,9 @@
-package repository
+package firestore
 
 import (
 	"context"
 	"envdash/internal/config"
-	"errors"
 	"log"
-	"net/http"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/grpc/codes"
@@ -19,9 +17,6 @@ const (
 	collectionCache         = "cache"
 	collectionHealth        = "_health"
 )
-
-// ErrNotFound is a sentinel error used to signal that a requested document does not exist.
-var ErrNotFound = errors.New("document not found")
 
 // Firestore wraps a Firestore client and manages its lifecycle.
 type Firestore struct {
@@ -54,12 +49,4 @@ func (f *Firestore) Ping(ctx context.Context) error {
 		return nil
 	}
 	return err
-}
-
-// Status returns an HTTP status code based on the connection to Firestore.
-func (f *Firestore) Status(ctx context.Context) int {
-	if err := f.Ping(ctx); err != nil {
-		return http.StatusInternalServerError
-	}
-	return http.StatusOK
 }

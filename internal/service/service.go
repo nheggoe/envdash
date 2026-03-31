@@ -3,7 +3,7 @@ package service
 import (
 	"envdash/internal/client"
 	"envdash/internal/config"
-	"envdash/internal/repository"
+	"envdash/internal/firestore"
 )
 
 // Services aggregates all application services
@@ -14,18 +14,18 @@ type Services struct {
 	Dashboard    DashboardService
 }
 
-// InitServices initializes services using Firestore (correct version)
-func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
+// InitServices initializes and returns all services required by the application using the provided configuration.
+func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 	countryClient := client.NewCountriesClient(cfg.CountryAPI)
 	meteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
 	openAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
 	nominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
 	currencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
 
-	notificationService := NewNotificationService(repository.NewNotificationRepo(fs))
-	registrationRepo := repository.NewRegistrationRepo(fs)
-	registration := NewRegistrationService(registrationRepo)
-	cache := repository.NewCacheRepo(fs)
+	notificationService := NewNotificationService(firestore.NewNotificationRepo(fs))
+	registrationRepo := firestore.NewRegistrationRepo(fs)
+	registration := NewRegistrationService(registrationRepo, notificationService, countryClient)
+	cache := firestore.NewCacheRepo(fs)
 
 	dashboard := NewDashboardService(
 		registrationRepo,

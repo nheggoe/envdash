@@ -1,10 +1,14 @@
-package repository
+package firestore
 
 import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/model"
+	"envdash/internal/repo"
+	"errors"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -13,15 +17,57 @@ import (
 
 // setupTest connects to the database based on environment variables for test purposes.
 func setupTest(t *testing.T) (*Firestore, context.Context) {
-	projectID := os.Getenv("FIREBASE_PROJECT_ID")
-	if projectID == "" {
-		t.Skip("Skipping test: FIREBASE_PROJECT_ID not set in .env")
-	}
+	const FirebaseProjectID = "FIREBASE_PROJECT_ID"
+	t.Helper()
 
-	ctx := context.Background()
+	projectID := os.Getenv(FirebaseProjectID)
+	if projectID == "" {
+		t.Skip("Skipping test: " + FirebaseProjectID + " not set in .env")
+	}
+	ensureCredentialsPath(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+
 	cfg := config.DatabaseConfig{FirebaseProjectID: projectID}
 	fs := MustFirestore(ctx, cfg)
 	return fs, ctx
+}
+
+func ensureCredentialsPath(t *testing.T) {
+	const GoogleApplicationCredentials = "GOOGLE_APPLICATION_CREDENTIALS"
+	t.Helper()
+
+	credentialsPath := os.Getenv(GoogleApplicationCredentials)
+	if credentialsPath == "" {
+		t.Skip("Skipping test: " + GoogleApplicationCredentials + " not set in .env")
+	}
+
+	if filepath.IsAbs(credentialsPath) {
+		if _, err := os.Stat(credentialsPath); err != nil {
+			t.Skipf("Skipping test: credentials file not found at %q", credentialsPath)
+		}
+		return
+	}
+
+	root, err := projectRoot()
+	if err != nil {
+		t.Fatalf("failed to resolve project root: %v", err)
+	}
+
+	absolutePath := filepath.Join(root, credentialsPath)
+	if _, err := os.Stat(absolutePath); err != nil {
+		t.Skipf("Skipping test: credentials file not found at %q", absolutePath)
+	}
+	t.Setenv(GoogleApplicationCredentials, absolutePath)
+}
+
+func projectRoot() (string, error) {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		return "", errors.New("runtime.Caller(0) failed")
+	}
+	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..")), nil
 }
 
 // TestFirestore_RegistrationCRUD tests full life cycle for one registration.
@@ -29,7 +75,7 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 	fs, ctx := setupTest(t)
 	defer fs.Close()
 
-	repo := NewRegistrationRepo(fs)
+	fsRegRepo := NewRegistrationRepo(fs)
 
 	// Test create
 	testReg := model.Registration{
@@ -37,35 +83,34 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 		IsoCode: "TS",
 	}
 
-	id, err := repo.Create(ctx, testReg)
+	id, err := fsRegRepo.Create(ctx, testReg)
 	assert.NoError(t, err)
 	assert.NotEmpty(t, id)
 
 	defer func() {
-		_ = repo.Delete(ctx, id)
+		_ = fsRegRepo.Delete(ctx, id)
 	}()
 
 	// Test get
-	retrieved, err := repo.Get(ctx, id)
+	retrieved, err := fsRegRepo.Get(ctx, id)
 	assert.NoError(t, err)
 	assert.Equal(t, "Testcountry", retrieved.Country)
 	assert.Equal(t, id, retrieved.ID)
 
 	// Test update
-	retrieved.Country = "UpdatedCountry"
-	err = repo.Update(ctx, id, retrieved)
+	err = fsRegRepo.Update(ctx, id, map[string]any{"country": "UpdatedCountry"})
 	assert.NoError(t, err)
 
-	updated, _ := repo.Get(ctx, id)
+	updated, _ := fsRegRepo.Get(ctx, id)
 	assert.Equal(t, "UpdatedCountry", updated.Country)
 
 	// Test delete
-	err = repo.Delete(ctx, id)
+	err = fsRegRepo.Delete(ctx, id)
 	assert.NoError(t, err)
 
 	// Verify that it is deleted
-	_, err = repo.Get(ctx, id)
-	assert.Error(t, err, ErrNotFound)
+	_, err = fsRegRepo.Get(ctx, id)
+	assert.Error(t, err, repo.ErrNotFound)
 }
 
 // TestNewFirestore_Cache tests that the caching mechanism saves data and respects its expiration time.

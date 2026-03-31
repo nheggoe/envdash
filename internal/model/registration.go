@@ -17,3 +17,26 @@ type Features struct {
 	Area             bool     `json:"area"`
 	TargetCurrencies []string `json:"targetCurrencies"`
 }
+
+// RegistrationPatch represents a partial update to a Registration.
+// Nil fields are omitted from the update.
+type RegistrationPatch struct {
+	Country  *string   `json:"country,omitempty"`
+	IsoCode  *string   `json:"isoCode,omitempty"`
+	Features *Features `json:"features,omitempty"`
+}
+
+// ToFields converts the patch into a map of only the provided fields.
+func (p RegistrationPatch) ToFields() map[string]any {
+	fields := make(map[string]any)
+	if p.Country != nil {
+		fields["country"] = *p.Country
+	}
+	if p.IsoCode != nil {
+		fields["isoCode"] = *p.IsoCode
+	}
+	if p.Features != nil {
+		fields["features"] = *p.Features
+	}
+	return fields
+}
