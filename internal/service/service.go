@@ -25,6 +25,7 @@ func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 	notificationService := NewNotificationService(repository.NewNotificationRepo(fs))
 	registrationRepo := repository.NewRegistrationRepo(fs)
 	registration := NewRegistrationService(registrationRepo)
+	cache := repository.NewCacheRepo(fs)
 
 	dashboard := NewDashboardService(
 		registrationRepo,
@@ -32,6 +33,7 @@ func InitServices(cfg config.ServiceConfig, fs *repository.Firestore) Services {
 		meteoClient,
 		openAQClient,
 		currencyClient,
+		cache,
 	)
 
 	health := NewHealthService(
