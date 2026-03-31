@@ -32,16 +32,30 @@ func newNotificationServiceStub() *notificationServiceStub {
 
 func (s *notificationServiceStub) Notify(context.Context, model.Event, string, time.Time) {}
 
-func (s *notificationServiceStub) Create(context.Context, model.Notification) (string, error) {
-	return "", nil
+func (s *notificationServiceStub) Create(_ context.Context, n model.Notification) (string, error) {
+	if n.URL == "" || n.Event == "" {
+		return "", fmt.Errorf("%w: missing required fields", model.ErrIncomplete)
+	}
+	id := fmt.Sprintf("id-%d", len(s.notifications)+1)
+	n.ID = id
+	s.notifications[id] = n
+	return id, nil
 }
 
-func (s *notificationServiceStub) GetByID(context.Context, string) (model.Notification, error) {
-	return model.Notification{}, nil
+func (s *notificationServiceStub) GetByID(_ context.Context, id string) (model.Notification, error) {
+	n, ok := s.notifications[id]
+	if !ok {
+		return model.Notification{}, service.ErrNotificationNotFound
+	}
+	return n, nil
 }
 
-func (s *notificationServiceStub) GetAll(context.Context) ([]model.Notification, error) {
-	return nil, nil
+func (s *notificationServiceStub) GetAll(_ context.Context) ([]model.Notification, error) {
+	out := make([]model.Notification, 0, len(s.notifications))
+	for _, n := range s.notifications {
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 func (s *notificationServiceStub) Delete(_ context.Context, id string) error {
@@ -72,7 +86,7 @@ var _ service.NotificationService = (*notificationServiceStub)(nil) // compiler 
 
 // ==================== tests ====================
 
-func TestBatchDeleteNotifications(t *testing.T) {
+func TestNotificationHandler_DeleteMany(t *testing.T) {
 	tests := []struct {
 		name            string
 		body            string
@@ -162,7 +176,93 @@ func TestBatchDeleteNotifications(t *testing.T) {
 	}
 }
 
-func TestDeleteNotificationByID(t *testing.T) {
+func TestNotificationHandler_Register(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		wantStatus int
+	}{
+		{
+			name:       "valid notification",
+			body:       `{"url":"https://example.com","event":"REGISTER"}`,
+			wantStatus: http.StatusCreated,
+		},
+		{
+			name:       "missing fields",
+			body:       `{"url":""}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "invalid json",
+			body:       `{broken`,
+			wantStatus: http.StatusBadRequest,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stub := newNotificationServiceStub()
+			handler := NewNotificationHandler("", stub)
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/notifications/", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("expected status %d, got %d", tt.wantStatus, rec.Code)
+			}
+		})
+	}
+}
+
+func TestNotificationHandler_GetByID(t *testing.T) {
+	stub := newNotificationServiceStub()
+	handler := NewNotificationHandler("", stub)
+
+	t.Run("existing", func(t *testing.T) {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/notifications/id-1/", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Errorf("expected 200, got %d", rec.Code)
+		}
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/notifications/nonexistent/", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("expected 404, got %d", rec.Code)
+		}
+	})
+}
+
+func TestNotificationHandler_GetAll(t *testing.T) {
+	stub := newNotificationServiceStub()
+	handler := NewNotificationHandler("", stub)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/notifications/", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	var notifications []model.Notification
+	if err := json.NewDecoder(rec.Body).Decode(&notifications); err != nil {
+		t.Fatalf("failed to decode: %v", err)
+	}
+	if len(notifications) != 3 {
+		t.Errorf("expected 3 notifications, got %d", len(notifications))
+	}
+}
+
+func TestNotificationHandler_Delete(t *testing.T) {
 	stub := newNotificationServiceStub()
 	handler := NewNotificationHandler("", stub)
 

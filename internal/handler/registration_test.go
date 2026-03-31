@@ -171,7 +171,7 @@ func createTestRegistration(t *testing.T, handler http.Handler, body string) mod
 	return reg
 }
 
-func TestRegister(t *testing.T) {
+func TestRegistrationHandler_Register(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 
 	tests := []struct {
@@ -236,7 +236,7 @@ func TestRegister(t *testing.T) {
 	}
 }
 
-func TestGetRegistration(t *testing.T) {
+func TestRegistrationHandler_GetByID(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO","features":{"temperature":true}}`)
 
@@ -270,7 +270,7 @@ func TestGetRegistration(t *testing.T) {
 	}
 }
 
-func TestGetAllRegistrations(t *testing.T) {
+func TestRegistrationHandler_GetAll(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 
 	// Empty list
@@ -293,7 +293,7 @@ func TestGetAllRegistrations(t *testing.T) {
 	}
 }
 
-func TestUpdateRegistration(t *testing.T) {
+func TestRegistrationHandler_Update(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
 
@@ -345,7 +345,59 @@ func TestUpdateRegistration(t *testing.T) {
 	}
 }
 
-func TestDeleteRegistration(t *testing.T) {
+func TestRegistrationHandler_Patch(t *testing.T) {
+	handler := setupRegistrationHandler(t)
+	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
+
+	tests := []struct {
+		name        string
+		id          string
+		body        string
+		contentType string
+		wantStatus  int
+	}{
+		{
+			name:        "valid patch country",
+			id:          created.ID,
+			body:        `{"country":"Sweden"}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusOK,
+		},
+		{
+			name:        "not found",
+			id:          "nonexistent",
+			body:        `{"country":"Sweden"}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusNotFound,
+		},
+		{
+			name:        "empty patch",
+			id:          created.ID,
+			body:        `{}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "wrong content type",
+			id:          created.ID,
+			body:        `{"country":"Sweden"}`,
+			contentType: "text/plain",
+			wantStatus:  http.StatusUnsupportedMediaType,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := doRequestWithContentType(t, handler, http.MethodPatch, "/registrations/"+tt.id+"/", tt.body, tt.contentType)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("expected status %d, got %d", tt.wantStatus, rec.Code)
+			}
+		})
+	}
+}
+
+func TestRegistrationHandler_Delete(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
 
@@ -369,7 +421,7 @@ func TestDeleteRegistration(t *testing.T) {
 	}
 }
 
-func TestMethodNotAllowed(t *testing.T) {
+func TestRegistrationHandler_MethodNotAllowed(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 
 	rec := doRequestWithContentType(t, handler, http.MethodPatch, "/registrations/", "", "")

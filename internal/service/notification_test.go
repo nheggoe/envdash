@@ -6,6 +6,7 @@ import (
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"envdash/internal/util"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -91,161 +92,303 @@ var _ repo.NotificationRepo = (*inMemoryNotificationRepo)(nil) // compiler inter
 
 // ==================== tests ====================
 
-func TestNotify_MatchingSubscriber(t *testing.T) {
-	var got webhookPayload
-	done := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		close(done)
-	}))
-	defer srv.Close()
-
-	ts := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	inMemoryNotifRepo := newInMemoryNotificationRepo(model.Notification{
-		ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "NO",
-	})
-	svc := NewNotificationService(inMemoryNotifRepo)
-
-	svc.Notify(t.Context(), model.EventRegister, "NO", ts)
-
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for webhook")
-	}
-
-	if got.ID != "n-1" {
-		t.Errorf("expected ID %q, got %q", "n-1", got.ID)
-	}
-	if got.Event != model.EventRegister {
-		t.Errorf("expected event %q, got %q", model.EventRegister, got.Event)
-	}
-	if got.Country != "NO" {
-		t.Errorf("expected country %q, got %q", "NO", got.Country)
-	}
-	if got.Time != util.FormatTime(ts) {
-		t.Errorf("expected time %q, got %q", util.FormatTime(ts), got.Time)
-	}
-}
-
-func TestNotify_EmptyCountryMatchesAll(t *testing.T) {
-	var got webhookPayload
-	done := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		close(done)
-	}))
-	defer srv.Close()
-
-	inMemoryRepo := newInMemoryNotificationRepo(model.Notification{
-		ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "",
-	})
-	svc := NewNotificationService(inMemoryRepo)
-
-	svc.Notify(t.Context(), model.EventRegister, "SE", time.Now())
-
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out: subscriber with empty country should match any event")
-	}
-
-	if got.ID != "n-1" {
-		t.Errorf("expected ID %q, got %q", "n-1", got.ID)
-	}
-}
-
-func TestNotify_CountryMismatchSkipped(t *testing.T) {
-	called := make(chan struct{}, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called <- struct{}{}
-	}))
-	defer srv.Close()
-
-	inMemRepo := newInMemoryNotificationRepo(model.Notification{
-		ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "SE",
-	})
-	svc := NewNotificationService(inMemRepo)
-
-	svc.Notify(t.Context(), model.EventRegister, "NO", time.Now())
-
-	select {
-	case <-called:
-		t.Fatal("subscriber with non-matching country should not be called")
-	case <-time.After(200 * time.Millisecond):
-		// expected: no call received
-	}
-}
-
-func TestNotify_EventMismatchSkipped(t *testing.T) {
-	called := make(chan struct{}, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called <- struct{}{}
-	}))
-	defer srv.Close()
-
-	inMemRepo := newInMemoryNotificationRepo(model.Notification{
-		ID: "n-1", URL: srv.URL, Event: model.EventDelete, CountryISOCode: "NO",
-	})
-	svc := NewNotificationService(inMemRepo)
-
-	svc.Notify(t.Context(), model.EventRegister, "NO", time.Now())
-
-	select {
-	case <-called:
-		t.Fatal("subscriber registered for DELETE should not be called on REGISTER")
-	case <-time.After(200 * time.Millisecond):
-		// expected: no call received
-	}
-}
-
-func TestNotify_MultipleSubscribers(t *testing.T) {
-	var mu sync.Mutex
-	received := make(map[string]bool)
-	done := make(chan struct{})
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var p webhookPayload
-		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		mu.Lock()
-		received[p.ID] = true
-		if len(received) == 2 {
+func TestNotificationService_Notify(t *testing.T) {
+	t.Run("matching subscriber", func(t *testing.T) {
+		var got webhookPayload
+		done := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 			close(done)
-		}
-		mu.Unlock()
-	}))
-	defer srv.Close()
+		}))
+		defer srv.Close()
 
+		ts := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+		inMemoryNotifRepo := newInMemoryNotificationRepo(model.Notification{
+			ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "NO",
+		})
+		svc := NewNotificationService(inMemoryNotifRepo)
+
+		svc.Notify(t.Context(), model.EventRegister, "NO", ts)
+
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for webhook")
+		}
+
+		if got.ID != "n-1" {
+			t.Errorf("expected ID %q, got %q", "n-1", got.ID)
+		}
+		if got.Event != model.EventRegister {
+			t.Errorf("expected event %q, got %q", model.EventRegister, got.Event)
+		}
+		if got.Country != "NO" {
+			t.Errorf("expected country %q, got %q", "NO", got.Country)
+		}
+		if got.Time != util.FormatTime(ts) {
+			t.Errorf("expected time %q, got %q", util.FormatTime(ts), got.Time)
+		}
+	})
+
+	t.Run("empty country matches all", func(t *testing.T) {
+		var got webhookPayload
+		done := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			close(done)
+		}))
+		defer srv.Close()
+
+		inMemoryRepo := newInMemoryNotificationRepo(model.Notification{
+			ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "",
+		})
+		svc := NewNotificationService(inMemoryRepo)
+
+		svc.Notify(t.Context(), model.EventRegister, "SE", time.Now())
+
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out: subscriber with empty country should match any event")
+		}
+
+		if got.ID != "n-1" {
+			t.Errorf("expected ID %q, got %q", "n-1", got.ID)
+		}
+	})
+
+	t.Run("country mismatch skipped", func(t *testing.T) {
+		called := make(chan struct{}, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called <- struct{}{}
+		}))
+		defer srv.Close()
+
+		inMemRepo := newInMemoryNotificationRepo(model.Notification{
+			ID: "n-1", URL: srv.URL, Event: model.EventRegister, CountryISOCode: "SE",
+		})
+		svc := NewNotificationService(inMemRepo)
+
+		svc.Notify(t.Context(), model.EventRegister, "NO", time.Now())
+
+		select {
+		case <-called:
+			t.Fatal("subscriber with non-matching country should not be called")
+		case <-time.After(200 * time.Millisecond):
+			// expected: no call received
+		}
+	})
+
+	t.Run("event mismatch skipped", func(t *testing.T) {
+		called := make(chan struct{}, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called <- struct{}{}
+		}))
+		defer srv.Close()
+
+		inMemRepo := newInMemoryNotificationRepo(model.Notification{
+			ID: "n-1", URL: srv.URL, Event: model.EventDelete, CountryISOCode: "NO",
+		})
+		svc := NewNotificationService(inMemRepo)
+
+		svc.Notify(t.Context(), model.EventRegister, "NO", time.Now())
+
+		select {
+		case <-called:
+			t.Fatal("subscriber registered for DELETE should not be called on REGISTER")
+		case <-time.After(200 * time.Millisecond):
+			// expected: no call received
+		}
+	})
+
+	t.Run("multiple subscribers", func(t *testing.T) {
+		var mu sync.Mutex
+		received := make(map[string]bool)
+		done := make(chan struct{})
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var p webhookPayload
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			mu.Lock()
+			received[p.ID] = true
+			if len(received) == 2 {
+				close(done)
+			}
+			mu.Unlock()
+		}))
+		defer srv.Close()
+
+		inMemRepo := newInMemoryNotificationRepo(
+			model.Notification{ID: "n-1", URL: srv.URL, Event: model.EventChange, CountryISOCode: "NO"},
+			model.Notification{ID: "n-2", URL: srv.URL, Event: model.EventChange, CountryISOCode: ""},
+			model.Notification{ID: "n-3", URL: srv.URL, Event: model.EventChange, CountryISOCode: "SE"},
+		)
+		svc := NewNotificationService(inMemRepo)
+
+		svc.Notify(t.Context(), model.EventChange, "NO", time.Now())
+
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for both webhooks")
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		if !received["n-1"] {
+			t.Error("expected n-1 (matching country) to be called")
+		}
+		if !received["n-2"] {
+			t.Error("expected n-2 (empty country) to be called")
+		}
+		if received["n-3"] {
+			t.Error("expected n-3 (country SE) to NOT be called")
+		}
+	})
+}
+
+func TestNotificationService_Create(t *testing.T) {
+	t.Run("valid notification", func(t *testing.T) {
+		svc := NewNotificationService(newInMemoryNotificationRepo())
+		id, err := svc.Create(t.Context(), model.Notification{
+			URL: "https://example.com", Event: model.EventRegister,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if id == "" {
+			t.Error("expected non-empty ID")
+		}
+	})
+
+	t.Run("incomplete notification", func(t *testing.T) {
+		svc := NewNotificationService(newInMemoryNotificationRepo())
+		_, err := svc.Create(t.Context(), model.Notification{})
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if !errors.Is(err, model.ErrIncomplete) {
+			t.Errorf("expected model.ErrIncomplete, got %v", err)
+		}
+	})
+
+	t.Run("invalid notification", func(t *testing.T) {
+		svc := NewNotificationService(newInMemoryNotificationRepo())
+		_, err := svc.Create(t.Context(), model.Notification{
+			URL: "https://example.com", Event: model.EventRegister, CountryISOCode: "INVALID",
+		})
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if !errors.Is(err, model.ErrInvalid) {
+			t.Errorf("expected model.ErrInvalid, got %v", err)
+		}
+	})
+}
+
+func TestNotificationService_GetByID(t *testing.T) {
+	t.Run("existing", func(t *testing.T) {
+		inMemRepo := newInMemoryNotificationRepo(model.Notification{
+			ID: "n-1", URL: "https://example.com", Event: model.EventRegister,
+		})
+		svc := NewNotificationService(inMemRepo)
+
+		n, err := svc.GetByID(t.Context(), "n-1")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if n.ID != "n-1" {
+			t.Errorf("expected ID %q, got %q", "n-1", n.ID)
+		}
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		svc := NewNotificationService(newInMemoryNotificationRepo())
+		_, err := svc.GetByID(t.Context(), "nonexistent")
+		if !errors.Is(err, ErrNotificationNotFound) {
+			t.Errorf("expected ErrNotificationNotFound, got %v", err)
+		}
+	})
+}
+
+func TestNotificationService_GetAll(t *testing.T) {
 	inMemRepo := newInMemoryNotificationRepo(
-		model.Notification{ID: "n-1", URL: srv.URL, Event: model.EventChange, CountryISOCode: "NO"},
-		model.Notification{ID: "n-2", URL: srv.URL, Event: model.EventChange, CountryISOCode: ""},
-		model.Notification{ID: "n-3", URL: srv.URL, Event: model.EventChange, CountryISOCode: "SE"},
+		model.Notification{ID: "n-1", URL: "https://a.com", Event: model.EventRegister},
+		model.Notification{ID: "n-2", URL: "https://b.com", Event: model.EventChange},
 	)
 	svc := NewNotificationService(inMemRepo)
 
-	svc.Notify(t.Context(), model.EventChange, "NO", time.Now())
+	all, err := svc.GetAll(t.Context())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(all) != 2 {
+		t.Errorf("expected 2 notifications, got %d", len(all))
+	}
+}
 
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for both webhooks")
-	}
+func TestNotificationService_Delete(t *testing.T) {
+	t.Run("existing", func(t *testing.T) {
+		inMemRepo := newInMemoryNotificationRepo(model.Notification{ID: "n-1"})
+		svc := NewNotificationService(inMemRepo)
 
-	mu.Lock()
-	defer mu.Unlock()
-	if !received["n-1"] {
-		t.Error("expected n-1 (matching country) to be called")
+		if err := svc.Delete(t.Context(), "n-1"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		svc := NewNotificationService(newInMemoryNotificationRepo())
+		err := svc.Delete(t.Context(), "nonexistent")
+		if !errors.Is(err, ErrNotificationNotFound) {
+			t.Errorf("expected ErrNotificationNotFound, got %v", err)
+		}
+	})
+}
+
+func TestNotificationService_DeleteMany(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
+		inMemRepo := newInMemoryNotificationRepo(
+			model.Notification{ID: "n-1"},
+			model.Notification{ID: "n-2"},
+		)
+		svc := NewNotificationService(inMemRepo)
+
+		if err := svc.DeleteMany(t.Context(), []string{"n-1", "n-2"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("one not found", func(t *testing.T) {
+		inMemRepo := newInMemoryNotificationRepo(model.Notification{ID: "n-1"})
+		svc := NewNotificationService(inMemRepo)
+
+		err := svc.DeleteMany(t.Context(), []string{"n-1", "missing"})
+		if !errors.Is(err, ErrNotificationNotFound) {
+			t.Errorf("expected ErrNotificationNotFound, got %v", err)
+		}
+	})
+}
+
+func TestNotificationService_CountWebhooks(t *testing.T) {
+	inMemRepo := newInMemoryNotificationRepo(
+		model.Notification{ID: "n-1"},
+		model.Notification{ID: "n-2"},
+		model.Notification{ID: "n-3"},
+	)
+	svc := NewNotificationService(inMemRepo)
+
+	count, err := svc.CountWebhooks(t.Context())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if !received["n-2"] {
-		t.Error("expected n-2 (empty country) to be called")
-	}
-	if received["n-3"] {
-		t.Error("expected n-3 (country SE) to NOT be called")
+	if count != 3 {
+		t.Errorf("expected 3, got %d", count)
 	}
 }
