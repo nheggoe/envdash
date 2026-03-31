@@ -5,7 +5,7 @@ import (
 	"envdash/internal/config"
 	"envdash/internal/model"
 	"envdash/internal/repo"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -65,7 +65,7 @@ func ensureCredentialsPath(t *testing.T) {
 func projectRoot() (string, error) {
 	_, filename, _, ok := runtime.Caller(0)
 	if !ok {
-		return "", fmt.Errorf("runtime.Caller(0) failed")
+		return "", errors.New("runtime.Caller(0) failed")
 	}
 	return filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..")), nil
 }

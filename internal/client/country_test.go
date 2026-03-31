@@ -39,7 +39,7 @@ func (s StubCountryClient) GetByName(ctx context.Context, name string) (model.Co
 			return c, nil
 		}
 	}
-	return model.Country{}, fmt.Errorf("country not found: %q", name)
+	return model.Country{}, fmt.Errorf("%w: %q", ErrCountryNotFound, name)
 }
 
 func (s StubCountryClient) GetByCodeBatch(ctx context.Context, codes ...string) (_ []model.Country, err error) {

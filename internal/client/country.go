@@ -15,6 +15,7 @@ import (
 var (
 	ErrInvalidCountryCode = errors.New("invalid country code")
 	ErrInvalidRequest     = errors.New("invalid request to API")
+	ErrCountryNotFound    = errors.New("country not found")
 )
 
 type CountryClient interface {
@@ -62,7 +63,7 @@ func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.C
 		return model.Country{}, fmt.Errorf("decode countries: %w", err)
 	}
 	if len(countries) == 0 {
-		return model.Country{}, fmt.Errorf("no country found for name %q", name)
+		return model.Country{}, fmt.Errorf("%w: %q", ErrCountryNotFound, name)
 	}
 	return countries[0], nil
 }
