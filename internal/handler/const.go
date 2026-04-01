@@ -3,6 +3,7 @@ package handler
 import "time"
 
 const (
+	EndpointAuth         = "/auth"
 	EndpointDashboard    = "/dashboards"
 	EndpointNotification = "/notifications"
 	EndpointRegistration = "/registrations"
