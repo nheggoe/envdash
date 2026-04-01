@@ -2,8 +2,10 @@ package handler
 
 import (
 	"context"
+	"envdash/internal/repo"
 	"envdash/internal/response"
 	"envdash/internal/service"
+	"errors"
 	"net/http"
 )
 
@@ -33,7 +35,11 @@ func NewDashboardHandler(prefix string, svc service.DashboardService) http.Handl
 func getDashboard(ctx context.Context, w http.ResponseWriter, svc service.DashboardService, id string) {
 	result, err := svc.GetDashboard(ctx, id)
 	if err != nil {
-		response.WriteError(w, http.StatusNotFound)
+		if errors.Is(err, repo.ErrNotFound) {
+			response.WriteError(w, http.StatusNotFound)
+			return
+		}
+		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 	// Return JSON response

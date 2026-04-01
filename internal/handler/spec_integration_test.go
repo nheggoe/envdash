@@ -668,7 +668,9 @@ func TestSpecIntegration_Dashboard_AggregatesDataAndCachesUpstreamResponses(t *t
 	assert.Equal(t, map[string]float64{"EUR": 0.10, "USD": 0.11}, dashboard.Features.TargetCurrencies)
 	assertFormattedTime(t, dashboard.LastRetrieval)
 
-	assert.Equal(t, beforeCountries+1, app.countries.lookupCount.Load())
+	// Registration creation already resolved the ISO code, so the country lookup
+	// is warm before the first dashboard request.
+	assert.Equal(t, beforeCountries, app.countries.lookupCount.Load())
 	assert.Equal(t, beforeMeteo+1, app.meteo.forecastCount.Load())
 	assert.Equal(t, beforeOpenAQ+1, app.openAQ.locationsCount.Load())
 	assert.Equal(t, beforeCurrency+1, app.currency.ratesCount.Load())
@@ -680,7 +682,7 @@ func TestSpecIntegration_Dashboard_AggregatesDataAndCachesUpstreamResponses(t *t
 	rec = app.Request(t, http.MethodGet, "/dashboards/"+reg.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	assert.Equal(t, beforeCountries+1, app.countries.lookupCount.Load())
+	assert.Equal(t, beforeCountries, app.countries.lookupCount.Load())
 	assert.Equal(t, beforeMeteo+1, app.meteo.forecastCount.Load())
 	assert.Equal(t, beforeOpenAQ+1, app.openAQ.locationsCount.Load())
 	assert.Equal(t, beforeCurrency+1, app.currency.ratesCount.Load())
