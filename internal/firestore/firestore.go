@@ -12,10 +12,11 @@ import (
 
 // Collection names used in Firestore to ensure consistency across the repository.
 const (
-	collectionRegistrations = "registrations"
-	collectionNotifications = "notifications"
-	collectionCache         = "cache"
-	collectionHealth        = "_health"
+	collectionAuthentication = "authentications"
+	collectionRegistrations  = "registrations"
+	collectionNotifications  = "notifications"
+	collectionCache          = "cache"
+	collectionHealth         = "_health"
 )
 
 // Firestore wraps a Firestore client and manages its lifecycle.
