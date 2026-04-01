@@ -8,10 +8,11 @@ import (
 
 // Services aggregates all application services
 type Services struct {
-	Health       HealthService
-	Registration RegistrationService
-	Notification NotificationService
-	Dashboard    DashboardService
+	Authentication AuthenticationService
+	Health         HealthService
+	Registration   RegistrationService
+	Notification   NotificationService
+	Dashboard      DashboardService
 }
 
 // InitServices initializes and returns all services required by the application using the provided configuration.
@@ -19,7 +20,7 @@ func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 	rawCountryClient := client.NewCountriesClient(cfg.CountryAPI)
 	rawMeteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
 	rawOpenAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
-	nominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
+	rawNominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
 	rawCurrencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
 	cache := firestore.NewCacheRepo(fs)
 
@@ -30,9 +31,9 @@ func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 
 	notificationService := NewNotificationService(firestore.NewNotificationRepo(fs))
 	registrationRepo := firestore.NewRegistrationRepo(fs)
-	registration := NewRegistrationService(registrationRepo, notificationService, countryClient)
+	registrationService := NewRegistrationService(registrationRepo, notificationService, countryClient)
 
-	dashboard := NewDashboardService(
+	newDashboardService := NewDashboardService(
 		registrationRepo,
 		countryClient,
 		meteoClient,
@@ -41,20 +42,23 @@ func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 		notificationService,
 	)
 
-	health := NewHealthService(
+	healthService := NewHealthService(
 		rawCountryClient,
 		rawMeteoClient,
 		rawOpenAQClient,
-		nominatimClient,
+		rawNominatimClient,
 		rawCurrencyClient,
 		fs,
 		notificationService,
 	)
 
+	authService := NewAuthService(firestore.NewAuthRepo(fs))
+
 	return Services{
-		Health:       health,
-		Registration: registration,
-		Notification: notificationService,
-		Dashboard:    dashboard,
+		Authentication: authService,
+		Health:         healthService,
+		Registration:   registrationService,
+		Notification:   notificationService,
+		Dashboard:      newDashboardService,
 	}
 }
