@@ -105,12 +105,8 @@ func (c *OpenAQClientImpl) Probe(ctx context.Context) (int, error) {
 	return c.HTTPClient.Probe(ctx, "openaq", "/locations?limit=1")
 }
 
-// Status returns the service status code, according to the specification,
-// return 200 if everything is ok, 500 otherwise
+// Status returns the upstream probe status code, or 503 if the probe fails.
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {
 	statusCode, err := c.Probe(ctx)
-	if err != nil {
-		return http.StatusInternalServerError
-	}
-	return statusCode
+	return statusFromProbe(statusCode, err)
 }

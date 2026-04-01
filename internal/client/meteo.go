@@ -71,12 +71,8 @@ func (c *MeteoClientImpl) Probe(ctx context.Context) (int, error) {
 	return c.HTTPClient.Probe(ctx, "meteo", "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
 }
 
-// Status returns the service status code, according to the specification,
-// return 200 if everything is ok, 500 otherwise
+// Status returns the upstream probe status code, or 503 if the probe fails.
 func (c *MeteoClientImpl) Status(ctx context.Context) int {
 	status, err := c.Probe(ctx)
-	if err != nil {
-		return http.StatusInternalServerError
-	}
-	return status
+	return statusFromProbe(status, err)
 }

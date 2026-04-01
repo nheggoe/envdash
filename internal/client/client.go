@@ -13,8 +13,7 @@ import (
 const DefaultTimeOut = 2 * time.Second
 
 var (
-	ErrEmptyUrl    = errors.New("url is empty")
-	ErrServiceDown = errors.New("service down")
+	ErrEmptyUrl = errors.New("url is empty")
 )
 
 // HTTPClient wraps an http.Client and provides additional functionality for interacting with a base URL.
@@ -57,7 +56,8 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 	return c.Do(req)
 }
 
-// Probe sends an HTTP GET request to the specified path and returns the status code and error, if any.
+// Probe sends an HTTP GET request to the specified path and returns the upstream
+// status code. It only returns an error when the probe itself fails.
 func (c *HTTPClient) Probe(ctx context.Context, name, path string) (statusCode int, err error) {
 	path = strings.TrimSpace(path)
 	url := c.baseURL + path
@@ -81,9 +81,19 @@ func (c *HTTPClient) Probe(ctx context.Context, name, path string) (statusCode i
 	}
 	defer res.Body.Close()
 
-	if res.StatusCode < http.StatusOK || res.StatusCode >= http.StatusMultipleChoices {
-		err = fmt.Errorf("%q is down: %w", name, ErrServiceDown)
-	}
 	statusCode = res.StatusCode
 	return
+}
+
+func statusFromProbe(statusCode int, err error) int {
+	if err != nil {
+		if statusCode != 0 {
+			return statusCode
+		}
+		return http.StatusServiceUnavailable
+	}
+	if statusCode == 0 {
+		return http.StatusServiceUnavailable
+	}
+	return statusCode
 }

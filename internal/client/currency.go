@@ -88,8 +88,5 @@ func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
 
 func (c *CurrencyClientImpl) Status(ctx context.Context) int {
 	statusCode, err := c.Probe(ctx)
-	if err != nil {
-		return http.StatusInternalServerError
-	}
-	return statusCode
+	return statusFromProbe(statusCode, err)
 }
