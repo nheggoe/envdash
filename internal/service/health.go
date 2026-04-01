@@ -82,10 +82,10 @@ func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 
 	// health check to all services happens concurrently
 
-	g, ctx := errgroup.WithContext(ctx)
+	g, gCtx := errgroup.WithContext(ctx)
 
 	set := func(dst *int, fn func(context.Context) int) {
-		g.Go(func() error { *dst = fn(ctx); return nil })
+		g.Go(func() error { *dst = fn(gCtx); return nil })
 	}
 
 	set(&h.CountriesStatus, s.Country.Status)
@@ -94,7 +94,7 @@ func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 	set(&h.NominatimStatus, s.Nominatim.Status)
 	set(&h.CurrencyStatus, s.Currency.Status)
 	set(&h.NotificationStatus, s.Notification.Status)
-	g.Go(func() error { h.Webhooks = webhookCount(ctx, s.Webhooks); return nil })
+	g.Go(func() error { h.Webhooks = webhookCount(gCtx, s.Webhooks); return nil })
 
 	_ = g.Wait() // all returns nil
 

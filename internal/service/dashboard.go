@@ -110,10 +110,10 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	s.populateCountryData(&dashboard, reg, country, lat, lon)
 
 	// fetch weather, AQ, and currency concurrently (all depend on lat/lon from the country fetch above)
-	g, ctx := errgroup.WithContext(ctx)
-	g.Go(func() error { s.populateWeather(ctx, &dashboard, reg, lat, lon); return nil })
-	g.Go(func() error { s.populateAirQuality(ctx, &dashboard, reg, lat, lon); return nil })
-	g.Go(func() error { s.populateCurrency(ctx, &dashboard, reg, country); return nil })
+	g, gCtx := errgroup.WithContext(ctx)
+	g.Go(func() error { s.populateWeather(gCtx, &dashboard, reg, lat, lon); return nil })
+	g.Go(func() error { s.populateAirQuality(gCtx, &dashboard, reg, lat, lon); return nil })
+	g.Go(func() error { s.populateCurrency(gCtx, &dashboard, reg, country); return nil })
 	_ = g.Wait()
 
 	// Trigger threshold events before invoke
