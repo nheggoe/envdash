@@ -19,6 +19,7 @@ func Logging(next http.Handler) http.Handler {
 
 			status := rw.status
 			if status == 0 {
+				slog.Warn("no handler wrote a response", "method", r.Method, "path", r.URL.Path)
 				status = http.StatusOK
 			}
 
