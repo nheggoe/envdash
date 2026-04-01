@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"envdash/internal/model"
 	"envdash/internal/repo"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strings"
@@ -14,45 +16,27 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+// Cache TTLs per data source. Volatile data (weather, AQ) expires quickly;
+// stable data (countries) is kept longer to minimise upstream requests.
 const (
 	countryCacheTTL    = 24 * time.Hour
 	forecastCacheTTL   = 15 * time.Minute
 	airQualityCacheTTL = 10 * time.Minute
-	currencyCacheTTL   = time.Hour
+	currencyCacheTTL   = 1 * time.Hour
 )
+
+var errUnexpectedCacheType = errors.New("unexpected cached value type")
+
+// Cached*Client types are decorators that wrap the corresponding raw client,
+// adding Firestore-backed caching with singleflight deduplication.
+// Each implements the same interface as the raw client it wraps.
+
+// ==================== Country ====================
 
 type CachedCountryClient struct {
 	next  CountryClient
 	cache repo.CacheRepo
 	group singleflight.Group
-}
-
-type CachedMeteoClient struct {
-	next  MeteoClient
-	cache repo.CacheRepo
-	group singleflight.Group
-}
-
-type CachedOpenAQClient struct {
-	next  OpenAQClient
-	cache repo.CacheRepo
-	group singleflight.Group
-}
-
-type CachedCurrencyClient struct {
-	next  CurrencyClient
-	cache repo.CacheRepo
-	group singleflight.Group
-}
-
-type cachedForecast struct {
-	Temps []float64 `json:"temps"`
-	Precs []float64 `json:"precs"`
-}
-
-type cachedAirQuality struct {
-	PM25 float64 `json:"pm25"`
-	PM10 float64 `json:"pm10"`
 }
 
 func NewCachedCountryClient(next CountryClient, cache repo.CacheRepo) *CachedCountryClient {
@@ -83,6 +67,19 @@ func (c *CachedCountryClient) Probe(ctx context.Context) (int, error) {
 	return c.next.Probe(ctx)
 }
 
+// ==================== Meteo ====================
+
+type CachedMeteoClient struct {
+	next  MeteoClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+type cachedForecast struct {
+	Temps []float64 `json:"temps"`
+	Precs []float64 `json:"precs"`
+}
+
 func NewCachedMeteoClient(next MeteoClient, cache repo.CacheRepo) *CachedMeteoClient {
 	return &CachedMeteoClient{next: next, cache: cache}
 }
@@ -106,6 +103,19 @@ func (c *CachedMeteoClient) GetForecast(ctx context.Context, lat, lon float64) (
 
 func (c *CachedMeteoClient) Probe(ctx context.Context) (int, error) {
 	return c.next.Probe(ctx)
+}
+
+// ==================== OpenAQ ====================
+
+type CachedOpenAQClient struct {
+	next  OpenAQClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+type cachedAirQuality struct {
+	PM25 float64 `json:"pm25"`
+	PM10 float64 `json:"pm10"`
 }
 
 func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenAQClient {
@@ -133,6 +143,14 @@ func (c *CachedOpenAQClient) Probe(ctx context.Context) (int, error) {
 	return c.next.Probe(ctx)
 }
 
+// ==================== Currency ====================
+
+type CachedCurrencyClient struct {
+	next  CurrencyClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
 func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
 	return &CachedCurrencyClient{next: next, cache: cache}
 }
@@ -156,6 +174,12 @@ func (c *CachedCurrencyClient) Probe(ctx context.Context) (int, error) {
 	return c.next.Probe(ctx)
 }
 
+// ==================== Shared helpers ====================
+
+// doCachedJSON is the shared cache-aside logic for all cached clients.
+// Flow: check cache -> on miss, enter singleflight -> double-check cache ->
+// fetch from upstream -> store result. Singleflight ensures concurrent
+// requests for the same key only trigger one upstream call.
 func doCachedJSON[T any](
 	ctx context.Context,
 	cache repo.CacheRepo,
@@ -187,7 +211,7 @@ func doCachedJSON[T any](
 
 	typed, ok := value.(T)
 	if !ok {
-		return zeroValue[T](), fmt.Errorf("unexpected cached value type %T", value)
+		return zeroValue[T](), fmt.Errorf("%w: got %T", errUnexpectedCacheType, value)
 	}
 	return typed, nil
 }
@@ -210,13 +234,17 @@ func setCachedJSON(ctx context.Context, cache repo.CacheRepo, key string, value 
 	if err != nil {
 		return
 	}
-	_ = cache.SetCache(ctx, key, raw, ttl)
+	if err := cache.SetCache(ctx, key, raw, ttl); err != nil {
+		slog.Warn("cache set failed", "key", key, "error", err)
+	}
 }
 
 func formatCoordinate(value float64) string {
 	return fmt.Sprintf("%.4f", value)
 }
 
+// normalizeCurrencies uppercases, deduplicates, and sorts currency codes
+// so that different orderings of the same set produce the same cache key.
 func normalizeCurrencies(targets ...string) []string {
 	seen := make(map[string]struct{}, len(targets))
 	normalized := make([]string, 0, len(targets))
@@ -237,6 +265,11 @@ func normalizeCurrencies(targets ...string) []string {
 	return normalized
 }
 
+// zeroValue returns the zero value of a type, to avoid the dance:
+// ```
+// var zero T
+// return zero
+// ```
 func zeroValue[T any]() (_ T) {
 	return
 }
