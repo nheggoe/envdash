@@ -93,7 +93,7 @@ func registerNewWebhook(ctx context.Context, w http.ResponseWriter, svc service.
 	id, err := svc.Create(ctx, notification)
 	if err != nil {
 		switch {
-		case errors.Is(err, model.ErrIncomplete):
+		case errors.Is(err, model.ErrIncomplete), errors.Is(err, model.ErrInvalid):
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 		default:
 			slog.Error("failed to create new notification", "err", err)
@@ -139,7 +139,7 @@ func unregisterWebhookByID(ctx context.Context, w http.ResponseWriter, svc servi
 	if err := svc.Delete(ctx, id); err != nil {
 		switch {
 		case errors.Is(err, service.ErrNotificationNotFound):
-			response.WriteError(w, http.StatusNotFound, fmt.Sprintf("registration with id=%s not found", id))
+			response.WriteError(w, http.StatusNotFound, fmt.Sprintf("notification with id=%s not found", id))
 		default:
 			response.WriteError(w, http.StatusInternalServerError)
 		}

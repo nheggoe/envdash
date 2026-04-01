@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"cloud.google.com/go/firestore"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // CacheEntry defines the structure for storing temporary data in Firestore.
 type CacheEntry struct {
-	Data      any       `firestore:"data"`
+	Data      []byte    `firestore:"data"`
 	ExpiresAt time.Time `firestore:"expires_at"`
 }
 
@@ -24,8 +26,8 @@ func NewCacheRepo(fs *Firestore) *CacheRepo {
 	return &CacheRepo{client: fs.client}
 }
 
-// SetCache stores data in the cache collection with a specified Time-To_live (TTL).
-func (r *CacheRepo) SetCache(ctx context.Context, key string, data any, ttl time.Duration) error {
+// SetCache stores data in the cache collection with a specified TTL.
+func (r *CacheRepo) SetCache(ctx context.Context, key string, data []byte, ttl time.Duration) error {
 	entry := CacheEntry{
 		Data:      data,
 		ExpiresAt: time.Now().Add(ttl),
@@ -38,18 +40,23 @@ func (r *CacheRepo) SetCache(ctx context.Context, key string, data any, ttl time
 }
 
 // GetCache retrieves data from Firestore if it exists and has not expired.
-func (r *CacheRepo) GetCache(ctx context.Context, key string) (any, bool) {
+func (r *CacheRepo) GetCache(ctx context.Context, key string) ([]byte, bool, error) {
 	doc, err := r.client.Collection(collectionCache).Doc(key).Get(ctx)
 	if err != nil {
-		return nil, false
+		if status.Code(err) == codes.NotFound {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("cache get failed for key %s: %w", key, err)
 	}
 	var entry CacheEntry
 	if err := doc.DataTo(&entry); err != nil {
-		return nil, false
+		return nil, false, fmt.Errorf("cache decode failed for key %s: %w", key, err)
 	}
-	// Check if the cache data is still valid
 	if time.Now().After(entry.ExpiresAt) {
-		return nil, false
+		if _, err := r.client.Collection(collectionCache).Doc(key).Delete(ctx); err != nil && status.Code(err) != codes.NotFound {
+			return nil, false, fmt.Errorf("cache cleanup failed for key %s: %w", key, err)
+		}
+		return nil, false, nil
 	}
-	return entry.Data, true
+	return entry.Data, true, nil
 }

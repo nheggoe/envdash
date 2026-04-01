@@ -101,12 +101,12 @@ func mean(values []float64) float64 {
 	return sum / float64(len(values))
 }
 
-// Status returns the service status code, according to the specification,
-// return 200 if everything is ok, 500 otherwise
+func (c *OpenAQClientImpl) Probe(ctx context.Context) (int, error) {
+	return c.HTTPClient.Probe(ctx, "openaq", "/locations?limit=1")
+}
+
+// Status returns the upstream probe status code, or 503 if the probe fails.
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {
-	statusCode, err := c.Probe(ctx, "OpenAQ", "/locations?limit=1")
-	if err != nil {
-		return http.StatusInternalServerError
-	}
-	return statusCode
+	statusCode, err := c.Probe(ctx)
+	return statusFromProbe(statusCode, err)
 }

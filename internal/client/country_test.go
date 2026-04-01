@@ -77,6 +77,7 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 		expected    model.Country
 	}{
 		{
+			name:        "Sweden by code",
 			countryCode: "se",
 			expected: model.Country{
 				Name: struct {
@@ -87,9 +88,14 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 				Capital:    []string{"Stockholm"},
 				Population: 10353442,
 				Area:       450295,
+				Currencies: map[string]struct {
+					Name   string `json:"name"`
+					Symbol string `json:"symbol"`
+				}{"SEK": {Name: "Swedish krona", Symbol: "kr"}},
 			},
 		},
 		{
+			name:        "Norway by code",
 			countryCode: "no",
 			expected: model.Country{
 				Name: struct {
@@ -100,6 +106,10 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 				Capital:    []string{"Oslo"},
 				Population: 5379475,
 				Area:       323802,
+				Currencies: map[string]struct {
+					Name   string `json:"name"`
+					Symbol string `json:"symbol"`
+				}{"NOK": {Name: "Norwegian krone", Symbol: "kr"}},
 			},
 		},
 	}

@@ -121,21 +121,23 @@ func TestNewFirestore_Cache(t *testing.T) {
 	cache := NewCacheRepo(fs)
 
 	key := "test_cache_key"
-	data := "some_random_weather_data"
+	data := []byte("some_random_weather_data")
 
 	// Test SetCache
 	err := cache.SetCache(ctx, key, data, 2*time.Second)
 	assert.NoError(t, err)
 
 	// Test GetCache
-	val, found := cache.GetCache(ctx, key)
+	val, found, err := cache.GetCache(ctx, key)
+	assert.NoError(t, err)
 	assert.True(t, found)
 	assert.Equal(t, data, val)
 
 	// Test expired cache
 	if !testing.Short() {
 		time.Sleep(3 * time.Second)
-		_, foundExpired := cache.GetCache(ctx, key)
+		_, foundExpired, err := cache.GetCache(ctx, key)
+		assert.NoError(t, err)
 		assert.False(t, foundExpired, "The cache should have been expired")
 	}
 }

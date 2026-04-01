@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // ==================== Interface ====================
@@ -20,8 +22,7 @@ type HealthService interface {
 // StatusChecker defines an interface for checking and retrieving the status of
 // a service.
 type StatusChecker interface {
-	// Status returns the service status code, according to the specification,
-	// return 200 if everything is ok, 500 otherwise
+	// Status returns the dependency status exposed in the /status/ payload.
 	Status(ctx context.Context) int
 }
 
@@ -74,17 +75,30 @@ func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi
 
 // ServiceHealth aggregates the health status of various services and returns a consolidated ServiceHealth structure.
 func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
-	return model.ServiceHealth{
-		CountriesStatus:    s.Country.Status(ctx),
-		MeteoStatus:        s.Meteo.Status(ctx),
-		OpenAQStatus:       s.OpenAQ.Status(ctx),
-		NominatimStatus:    s.Nominatim.Status(ctx),
-		CurrencyStatus:     s.Currency.Status(ctx),
-		NotificationStatus: s.Notification.Status(ctx),
-		Webhooks:           webhookCount(ctx, s.Webhooks),
-		Version:            "v1",
-		Uptime:             time.Duration(time.Since(startTime).Seconds()),
+	h := model.ServiceHealth{
+		Version: "v1",
+		Uptime:  time.Duration(time.Since(startTime).Seconds()),
 	}
+
+	// health check to all services happens concurrently
+
+	g, ctx := errgroup.WithContext(ctx)
+
+	set := func(dst *int, fn func(context.Context) int) {
+		g.Go(func() error { *dst = fn(ctx); return nil })
+	}
+
+	set(&h.CountriesStatus, s.Country.Status)
+	set(&h.MeteoStatus, s.Meteo.Status)
+	set(&h.OpenAQStatus, s.OpenAQ.Status)
+	set(&h.NominatimStatus, s.Nominatim.Status)
+	set(&h.CurrencyStatus, s.Currency.Status)
+	set(&h.NotificationStatus, s.Notification.Status)
+	g.Go(func() error { h.Webhooks = webhookCount(ctx, s.Webhooks); return nil })
+
+	_ = g.Wait() // all returns nil
+
+	return h
 }
 
 // webhookCount returns the total webhook count, logging and returning 0 on error.

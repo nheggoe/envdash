@@ -7,7 +7,9 @@ import (
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 )
 
 // inMemoryRegistrationRepo is a test stub implementing RegistrationRepo.
@@ -120,10 +122,38 @@ func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.C
 	return model.Country{}, errors.New("country not found")
 }
 
+type recordedNotification struct {
+	event   model.Event
+	country string
+}
+
+type recordingNotifier struct {
+	mu      sync.Mutex
+	records []recordedNotification
+}
+
+func (n *recordingNotifier) Notify(_ context.Context, event model.Event, country string, _ time.Time) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.records = append(n.records, recordedNotification{event: event, country: country})
+}
+
+func (n *recordingNotifier) CheckThresholds(context.Context, string, model.DashboardFeature) {}
+
+func (n *recordingNotifier) Last() (recordedNotification, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if len(n.records) == 0 {
+		return recordedNotification{}, false
+	}
+	return n.records[len(n.records)-1], true
+}
+
 // ==================== Tests ====================
 
 func TestRegistrationService_Create(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver())
+	repo := newInMemoryRegistrationRepo()
+	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver())
 	ctx := t.Context()
 
 	tests := []struct {
@@ -156,6 +186,11 @@ func TestRegistrationService_Create(t *testing.T) {
 			reg:     model.Registration{Country: "Norway", IsoCode: "SE"},
 			wantErr: ErrCountryMismatch,
 		},
+		{
+			name:    "invalid country",
+			reg:     model.Registration{Country: "Middle Earth"},
+			wantErr: ErrInvalidCountry,
+		},
 	}
 
 	for _, tt := range tests {
@@ -175,6 +210,17 @@ func TestRegistrationService_Create(t *testing.T) {
 			}
 			if result.LastChange == "" {
 				t.Error("expected non-empty LastChange")
+			}
+
+			stored, err := repo.Get(ctx, result.ID)
+			if err != nil {
+				t.Fatalf("expected stored registration, got %v", err)
+			}
+			if stored.Country == "" {
+				t.Fatal("expected normalized country to be stored")
+			}
+			if stored.IsoCode == "" {
+				t.Fatal("expected normalized isoCode to be stored")
 			}
 		})
 	}
@@ -247,7 +293,7 @@ func TestRegistrationService_Update(t *testing.T) {
 	}
 }
 
-func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
+func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 	repo := newInMemoryRegistrationRepo()
 	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver())
 	ctx := t.Context()
@@ -257,7 +303,7 @@ func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
 		t.Fatalf("setup failed: %v", err)
 	}
 
-	// Updating only isoCode should clear country to avoid stale mismatch
+	// Updating only isoCode should normalize country
 	err = svc.Update(ctx, created.ID, map[string]any{"isoCode": "SE"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -267,15 +313,15 @@ func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if reg.Country != "" {
-		t.Errorf("expected country to be cleared, got %q", reg.Country)
+	if reg.Country != "Sweden" {
+		t.Errorf("expected country Sweden, got %q", reg.Country)
 	}
 	if reg.IsoCode != "SE" {
 		t.Errorf("expected isoCode SE, got %q", reg.IsoCode)
 	}
 
-	// Updating only country should clear isoCode
-	err = svc.Update(ctx, created.ID, map[string]any{"country": "Sweden"})
+	// Updating only country should normalize isoCode
+	err = svc.Update(ctx, created.ID, map[string]any{"country": "Norway"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -284,11 +330,11 @@ func TestRegistrationService_Update_ClearsStaleField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if reg.IsoCode != "" {
-		t.Errorf("expected isoCode to be cleared, got %q", reg.IsoCode)
+	if reg.IsoCode != "NO" {
+		t.Errorf("expected isoCode NO, got %q", reg.IsoCode)
 	}
-	if reg.Country != "Sweden" {
-		t.Errorf("expected country Sweden, got %q", reg.Country)
+	if reg.Country != "Norway" {
+		t.Errorf("expected country Norway, got %q", reg.Country)
 	}
 }
 
@@ -317,6 +363,62 @@ func TestRegistrationService_Delete(t *testing.T) {
 				t.Errorf("wantErr=%v, got err=%v", tt.wantErr, err)
 			}
 		})
+	}
+}
+
+func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testing.T) {
+	repo := newInMemoryRegistrationRepo()
+	notifier := &recordingNotifier{}
+	svc := NewRegistrationService(repo, notifier, newStubCountryResolver())
+	ctx := t.Context()
+
+	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
+	if err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+
+	err = svc.Update(ctx, created.ID, map[string]any{"features": model.Features{Capital: true}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	record, ok := notifier.Last()
+	if !ok {
+		t.Fatal("expected notification to be recorded")
+	}
+	if record.event != model.EventChange {
+		t.Fatalf("expected event %q, got %q", model.EventChange, record.event)
+	}
+	if record.country != "NO" {
+		t.Fatalf("expected country %q, got %q", "NO", record.country)
+	}
+}
+
+func TestRegistrationService_Delete_UsesStoredISOCodeForNotification(t *testing.T) {
+	repo := newInMemoryRegistrationRepo()
+	notifier := &recordingNotifier{}
+	svc := NewRegistrationService(repo, notifier, newStubCountryResolver())
+	ctx := t.Context()
+
+	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
+	if err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+
+	err = svc.Delete(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	record, ok := notifier.Last()
+	if !ok {
+		t.Fatal("expected notification to be recorded")
+	}
+	if record.event != model.EventDelete {
+		t.Fatalf("expected event %q, got %q", model.EventDelete, record.event)
+	}
+	if record.country != "NO" {
+		t.Fatalf("expected country %q, got %q", "NO", record.country)
 	}
 }
 

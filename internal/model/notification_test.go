@@ -37,23 +37,20 @@ func TestNotification_Validate(t *testing.T) {
 			name: "valid threshold",
 			notif: Notification{
 				URL: "https://example.com", Event: EventThreshold,
-				Threshold: &struct {
-					Field    ThresholdField `json:"field" firestore:"field"`
-					Operator Operator       `json:"operator" firestore:"operator"`
-					Value    float64        `json:"value" firestore:"value"`
-				}{Field: FieldPm25, Operator: OperatorGreaterThan, Value: 50},
+				Threshold: &Threshold{Field: FieldPm25, Operator: OperatorGreaterThan, Value: 50},
 			},
 			wantErr: nil,
+		},
+		{
+			name:    "threshold event requires threshold details",
+			notif:   Notification{URL: "https://example.com", Event: EventThreshold},
+			wantErr: ErrMissingThreshold,
 		},
 		{
 			name: "invalid threshold field",
 			notif: Notification{
 				URL: "https://example.com", Event: EventThreshold,
-				Threshold: &struct {
-					Field    ThresholdField `json:"field" firestore:"field"`
-					Operator Operator       `json:"operator" firestore:"operator"`
-					Value    float64        `json:"value" firestore:"value"`
-				}{Field: "unknown", Operator: OperatorGreaterThan, Value: 50},
+				Threshold: &Threshold{Field: "unknown", Operator: OperatorGreaterThan, Value: 50},
 			},
 			wantErr: ErrInvalidField,
 		},
@@ -61,13 +58,14 @@ func TestNotification_Validate(t *testing.T) {
 			name: "invalid threshold operator",
 			notif: Notification{
 				URL: "https://example.com", Event: EventThreshold,
-				Threshold: &struct {
-					Field    ThresholdField `json:"field" firestore:"field"`
-					Operator Operator       `json:"operator" firestore:"operator"`
-					Value    float64        `json:"value" firestore:"value"`
-				}{Field: FieldPm10, Operator: "!=", Value: 50},
+				Threshold: &Threshold{Field: FieldPm10, Operator: "!=", Value: 50},
 			},
 			wantErr: ErrInvalidOperator,
+		},
+		{
+			name:    "invalid event",
+			notif:   Notification{URL: "https://example.com", Event: "UNKNOWN"},
+			wantErr: ErrInvalidEvent,
 		},
 	}
 
@@ -106,6 +104,16 @@ func TestNotification_Validate_ErrorCategories(t *testing.T) {
 		{
 			name:     "invalid country code is invalid",
 			notif:    Notification{URL: "https://example.com", Event: EventRegister, CountryISOCode: "123"},
+			category: ErrInvalid,
+		},
+		{
+			name:     "missing threshold is incomplete",
+			notif:    Notification{URL: "https://example.com", Event: EventThreshold},
+			category: ErrIncomplete,
+		},
+		{
+			name:     "invalid event is invalid",
+			notif:    Notification{URL: "https://example.com", Event: "UNKNOWN"},
 			category: ErrInvalid,
 		},
 	}

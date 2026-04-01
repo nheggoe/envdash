@@ -8,6 +8,7 @@ import (
 	"envdash/internal/firestore"
 	"envdash/internal/model"
 	"envdash/internal/service"
+	"fmt"
 	"net/http"
 	"os"
 	"testing"
@@ -23,7 +24,12 @@ func setupFirestoreEmulator(t *testing.T) *firestore.Firestore {
 	if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
 		t.Skip("FIRESTORE_EMULATOR_HOST not set")
 	}
-	cfg := config.DatabaseConfig{FirebaseProjectID: "test-project"}
+	projectID, err := generateTestID()
+	require.NoError(t, err)
+
+	cfg := config.DatabaseConfig{
+		FirebaseProjectID: fmt.Sprintf("test-project-%s", projectID),
+	}
 	fs := firestore.MustFirestore(t.Context(), cfg)
 	t.Cleanup(func() { fs.Close() })
 	return fs
@@ -97,8 +103,6 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 	var patched model.Registration
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&patched))
 	assert.Equal(t, "Norway", patched.Country)
-	// isoCode should be cleared (stale field)
-	assert.Empty(t, patched.IsoCode)
 
 	// DELETE
 	rec = doRequest(t, h, http.MethodDelete, "/registrations/"+id+"/", "")

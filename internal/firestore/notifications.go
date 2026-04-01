@@ -77,7 +77,7 @@ func (r *NotificationRepo) GetAll(ctx context.Context) ([]model.Notification, er
 }
 
 // GetByEvent retrieves all webhooks subscribed to a specific event type.
-func (r *NotificationRepo) GetByEvent(ctx context.Context, event string) ([]model.Notification, error) {
+func (r *NotificationRepo) GetByEvent(ctx context.Context, event model.Event) ([]model.Notification, error) {
 	iter := r.client.Collection(collectionNotifications).Where("event", "==", event).Documents(ctx)
 	defer iter.Stop()
 	var notes []model.Notification

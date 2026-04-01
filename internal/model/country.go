@@ -9,4 +9,9 @@ type Country struct {
 	Capital    []string  `json:"capital"`
 	Population int       `json:"population"`
 	Area       float64   `json:"area"`
+
+	Currencies map[string]struct {
+		Name   string `json:"name"`
+		Symbol string `json:"symbol"`
+	} `json:"currencies"`
 }

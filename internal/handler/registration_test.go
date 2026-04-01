@@ -199,6 +199,12 @@ func TestRegistrationHandler_Register(t *testing.T) {
 			wantStatus:  http.StatusBadRequest,
 		},
 		{
+			name:        "mismatched country and isoCode",
+			body:        `{"country":"Norway","isoCode":"SE","features":{"temperature":true}}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
 			name:        "invalid JSON",
 			body:        `{invalid`,
 			contentType: "application/json",
@@ -293,6 +299,19 @@ func TestRegistrationHandler_GetAll(t *testing.T) {
 	}
 }
 
+func TestRegistrationHandler_Head(t *testing.T) {
+	handler := setupRegistrationHandler(t)
+	createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
+
+	rec := doRequest(t, handler, http.MethodHead, "/registrations/", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("expected empty body, got %q", rec.Body.String())
+	}
+}
+
 func TestRegistrationHandler_Update(t *testing.T) {
 	handler := setupRegistrationHandler(t)
 	created := createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
@@ -331,6 +350,13 @@ func TestRegistrationHandler_Update(t *testing.T) {
 			body:        `{"country":"Sweden","isoCode":"SE"}`,
 			contentType: "text/plain",
 			wantStatus:  http.StatusUnsupportedMediaType,
+		},
+		{
+			name:        "id and lastChange in body are rejected",
+			id:          created.ID,
+			body:        `{"id":"other","lastChange":"20250301 09:15","country":"Sweden","isoCode":"SE"}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
 		},
 	}
 

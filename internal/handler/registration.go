@@ -35,8 +35,7 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 		case http.MethodGet:
 			getAllRegistrations(ctx, w, svc)
 		case http.MethodHead:
-			slog.Warn("missing implementation for /registrations -X HEAD")
-			http.Error(w, http.StatusText(http.StatusNotImplemented), http.StatusNotImplemented)
+			headAllRegistrations(ctx, w, svc)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -78,7 +77,9 @@ func register(ctx context.Context, w http.ResponseWriter, svc service.Registrati
 	result, err := svc.Create(ctx, reg)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrMissingCountry):
+		case errors.Is(err, service.ErrMissingCountry),
+			errors.Is(err, service.ErrInvalidCountry),
+			errors.Is(err, service.ErrCountryMismatch):
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 		default:
 			slog.Error("Registration creation failed", "error", err)
@@ -119,6 +120,16 @@ func getAllRegistrations(ctx context.Context, w http.ResponseWriter, svc service
 	response.WriteJSON(w, http.StatusOK, regs)
 }
 
+func headAllRegistrations(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService) {
+	if _, err := svc.GetAll(ctx); err != nil {
+		response.WriteError(w, http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+}
+
 // replaceRegistrationByID replaces an existing registration by its ID using data from the request body.
 // Responds with 200 on success, 400 for bad JSON or invalid data, 404 if not found, or 500 for internal errors.
 func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[model.Registration], id string) {
@@ -128,12 +139,18 @@ func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc ser
 	}
 
 	reg := dec.result
+	if reg.ID != "" || reg.LastChange != "" {
+		response.WriteError(w, http.StatusBadRequest, "id and lastChange must not be included in the request body")
+		return
+	}
 
 	if err := svc.Set(ctx, id, reg); err != nil {
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
-		case errors.Is(err, service.ErrMissingCountry):
+		case errors.Is(err, service.ErrMissingCountry),
+			errors.Is(err, service.ErrInvalidCountry),
+			errors.Is(err, service.ErrCountryMismatch):
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 		default:
 			slog.Error(
@@ -165,6 +182,10 @@ func updateRegistrationByID(ctx context.Context, w http.ResponseWriter, svc serv
 		switch {
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, service.ErrMissingCountry),
+			errors.Is(err, service.ErrInvalidCountry),
+			errors.Is(err, service.ErrCountryMismatch):
+			response.WriteError(w, http.StatusBadRequest, err.Error())
 		default:
 			slog.Error("failed to update registration", "id", id, "err", err)
 			response.WriteError(w, http.StatusInternalServerError)

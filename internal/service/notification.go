@@ -25,6 +25,14 @@ const defaultNotificationTimeout = 5 * time.Second
 // Any service that needs to trigger notifications depends on this.
 type Notifier interface {
 	Notify(ctx context.Context, event model.Event, country string, timeStamp time.Time)
+	CheckThresholds(ctx context.Context, isoCode string, features model.DashboardFeature)
+}
+
+type webhookPayloadDetails struct {
+	Field         string  `json:"field"`
+	Operator      string  `json:"operator"`
+	Threshold     float64 `json:"threshold"`
+	MeasuredValue float64 `json:"measuredValue"`
 }
 
 // NotificationService defines the business logic for managing webhooks.
@@ -46,6 +54,8 @@ type NotificationService interface {
 	CountWebhooks(ctx context.Context) (int, error)
 }
 
+var _ NotificationService = (*NotificationImpl)(nil)
+
 // NotificationImpl implements NotificationService.
 type NotificationImpl struct {
 	repo repo.NotificationRepo
@@ -58,7 +68,7 @@ func NewNotificationService(repo repo.NotificationRepo) NotificationService {
 
 // Notify dispatches webhook POSTs to all registered listeners matching the event and country.
 func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, countryISOCode string, timeStamp time.Time) {
-	subscribers, err := svc.repo.GetByEvent(ctx, string(event))
+	subscribers, err := svc.repo.GetByEvent(ctx, event)
 	if err != nil {
 		slog.Error("failed to fetch subscribers", "event", event, "error", err)
 		return
@@ -67,39 +77,35 @@ func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, coun
 	ctx = context.WithoutCancel(ctx)
 
 	for _, sub := range subscribers {
-		if sub.CountryISOCode == "" || strings.EqualFold(sub.CountryISOCode, countryISOCode) {
-			go postToSubscriber(ctx, sub, timeStamp)
+		if matchesCountry(sub.CountryISOCode, countryISOCode) {
+			go postToSubscriber(ctx, sub, toWebhookPayload(sub, countryISOCode, timeStamp, nil))
 		}
 	}
 }
 
 type webhookPayload struct {
-	ID      string      `json:"id"`
-	Country string      `json:"country"`
-	Event   model.Event `json:"event"`
-	Time    string      `json:"time"`
-	Details *struct {
-		Field         string  `json:"field"`
-		Operator      string  `json:"operator"`
-		Threshold     float64 `json:"threshold"`
-		MeasuredValue float64 `json:"measuredValue"`
-	} `json:"details,omitempty"`
+	ID      string                 `json:"id"`
+	Country string                 `json:"country"`
+	Event   model.Event            `json:"event"`
+	Time    string                 `json:"time"`
+	Details *webhookPayloadDetails `json:"details,omitempty"`
 }
 
-func toWebhookPayload(notification model.Notification, timeStamp time.Time) webhookPayload {
+func toWebhookPayload(notification model.Notification, countryISOCode string, timeStamp time.Time, details *webhookPayloadDetails) webhookPayload {
 	return webhookPayload{
 		ID:      notification.ID,
-		Country: notification.CountryISOCode,
+		Country: countryISOCode,
 		Event:   notification.Event,
 		Time:    util.FormatTime(timeStamp),
+		Details: details,
 	}
 }
 
-func postToSubscriber(ctx context.Context, notification model.Notification, timeStamp time.Time) {
+func postToSubscriber(ctx context.Context, notification model.Notification, payload webhookPayload) {
 	ctx, cancel := context.WithTimeout(ctx, defaultNotificationTimeout)
 	defer cancel()
 
-	jsonByte, err := json.Marshal(toWebhookPayload(notification, timeStamp))
+	jsonByte, err := json.Marshal(payload)
 	if err != nil {
 		slog.Error("failed to marshal notification", "notification", notification, "error", err)
 		return
@@ -176,12 +182,97 @@ func (svc *NotificationImpl) CountWebhooks(ctx context.Context) (int, error) {
 	return svc.repo.CountWebhooks(ctx)
 }
 
+// CheckThresholds evaluates threshold-based webhook triggers against dashboard features.
+func (svc *NotificationImpl) CheckThresholds(ctx context.Context, isoCode string, features model.DashboardFeature) {
+	notes, err := svc.repo.GetByEvent(ctx, model.EventThreshold)
+	if err != nil {
+		slog.Error("failed to fetch threshold notifications", "error", err)
+		return
+	}
+
+	ctx = context.WithoutCancel(ctx)
+	timeStamp := time.Now()
+
+	for _, n := range notes {
+		if !matchesCountry(n.CountryISOCode, isoCode) {
+			continue
+		}
+		if n.Threshold == nil {
+			continue
+		}
+		measuredValue, matched := matchesThreshold(n, features)
+		if matched {
+			go postToSubscriber(ctx, n, toWebhookPayload(n, isoCode, timeStamp, &webhookPayloadDetails{
+				Field:         string(n.Threshold.Field),
+				Operator:      string(n.Threshold.Operator),
+				Threshold:     n.Threshold.Value,
+				MeasuredValue: measuredValue,
+			}))
+		}
+	}
+}
+
+func matchesCountry(filterCountryISOCode, eventCountryISOCode string) bool {
+	return filterCountryISOCode == "" || strings.EqualFold(filterCountryISOCode, eventCountryISOCode)
+}
+
+func matchesThreshold(n model.Notification, f model.DashboardFeature) (float64, bool) {
+	measuredValue, ok := thresholdMeasuredValue(n.Threshold.Field, f)
+	if !ok {
+		return 0, false
+	}
+	return measuredValue, compare(measuredValue, n.Threshold.Operator, n.Threshold.Value)
+}
+
+func thresholdMeasuredValue(field model.ThresholdField, f model.DashboardFeature) (float64, bool) {
+	switch field {
+	case model.FieldPm25:
+		if f.AirQuality == nil {
+			return 0, false
+		}
+		return f.AirQuality.PM25, true
+	case model.FieldPm10:
+		if f.AirQuality == nil {
+			return 0, false
+		}
+		return f.AirQuality.PM10, true
+	case model.FieldTemperature:
+		if f.Temperature == nil {
+			return 0, false
+		}
+		return *f.Temperature, true
+	case model.FieldPrecipitation:
+		if f.Precipitation == nil {
+			return 0, false
+		}
+		return *f.Precipitation, true
+	default:
+		return 0, false
+	}
+}
+
+func compare(val float64, op model.Operator, threshold float64) bool {
+	switch op {
+	case model.OperatorLessThan:
+		return val < threshold
+	case model.OperatorLessThanEqual:
+		return val <= threshold
+	case model.OperatorGreaterThan:
+		return val > threshold
+	case model.OperatorGreaterThanEqual:
+		return val >= threshold
+	default:
+		return false
+	}
+}
+
 // noopNotifier is used when no notification service is available.
 var _ Notifier = (*noopNotifier)(nil)
 
 type noopNotifier struct{}
 
-func (n *noopNotifier) Notify(context.Context, model.Event, string, time.Time) {}
+func (*noopNotifier) Notify(context.Context, model.Event, string, time.Time)          {}
+func (*noopNotifier) CheckThresholds(context.Context, string, model.DashboardFeature) {}
 
 // NoopNotifier returns a Notifier that does nothing. Useful for testing.
 func NoopNotifier() Notifier {

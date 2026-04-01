@@ -6,38 +6,55 @@ import (
 	"envdash/internal/firestore"
 )
 
-// Services aggregates all application services, exposing them for use by other components.
+// Services aggregates all application services
 type Services struct {
 	Health       HealthService
 	Registration RegistrationService
 	Notification NotificationService
+	Dashboard    DashboardService
 }
 
 // InitServices initializes and returns all services required by the application using the provided configuration.
 func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
-	countryClient := client.NewCountriesClient(cfg.CountryAPI)
-	meteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
-	openAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
+	rawCountryClient := client.NewCountriesClient(cfg.CountryAPI)
+	rawMeteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
+	rawOpenAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
 	nominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
-	currencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
+	rawCurrencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
+	cache := firestore.NewCacheRepo(fs)
+
+	countryClient := client.NewCachedCountryClient(rawCountryClient, cache)
+	meteoClient := client.NewCachedMeteoClient(rawMeteoClient, cache)
+	openAQClient := client.NewCachedOpenAQClient(rawOpenAQClient, cache)
+	currencyClient := client.NewCachedCurrencyClient(rawCurrencyClient, cache)
 
 	notificationService := NewNotificationService(firestore.NewNotificationRepo(fs))
+	registrationRepo := firestore.NewRegistrationRepo(fs)
+	registration := NewRegistrationService(registrationRepo, notificationService, countryClient)
 
-	health := NewHealthService(
+	dashboard := NewDashboardService(
+		registrationRepo,
 		countryClient,
 		meteoClient,
 		openAQClient,
-		nominatimClient,
 		currencyClient,
-		fs,
 		notificationService,
 	)
 
-	registration := NewRegistrationService(firestore.NewRegistrationRepo(fs), notificationService, countryClient)
+	health := NewHealthService(
+		rawCountryClient,
+		rawMeteoClient,
+		rawOpenAQClient,
+		nominatimClient,
+		rawCurrencyClient,
+		fs,
+		notificationService,
+	)
 
 	return Services{
 		Health:       health,
 		Registration: registration,
 		Notification: notificationService,
+		Dashboard:    dashboard,
 	}
 }
