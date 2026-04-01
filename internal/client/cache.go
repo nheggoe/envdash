@@ -1,0 +1,242 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"envdash/internal/model"
+	"envdash/internal/repo"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+)
+
+const (
+	countryCacheTTL    = 24 * time.Hour
+	forecastCacheTTL   = 15 * time.Minute
+	airQualityCacheTTL = 10 * time.Minute
+	currencyCacheTTL   = time.Hour
+)
+
+type CachedCountryClient struct {
+	next  CountryClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+type CachedMeteoClient struct {
+	next  MeteoClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+type CachedOpenAQClient struct {
+	next  OpenAQClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+type CachedCurrencyClient struct {
+	next  CurrencyClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+type cachedForecast struct {
+	Temps []float64 `json:"temps"`
+	Precs []float64 `json:"precs"`
+}
+
+type cachedAirQuality struct {
+	PM25 float64 `json:"pm25"`
+	PM10 float64 `json:"pm10"`
+}
+
+func NewCachedCountryClient(next CountryClient, cache repo.CacheRepo) *CachedCountryClient {
+	return &CachedCountryClient{next: next, cache: cache}
+}
+
+func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (model.Country, error) {
+	key := "country:code:" + strings.ToUpper(strings.TrimSpace(code))
+
+	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (model.Country, error) {
+		return c.next.GetByCode(ctx, code)
+	})
+}
+
+func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
+	key := "country:name:" + url.QueryEscape(strings.ToLower(strings.TrimSpace(name)))
+
+	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (model.Country, error) {
+		return c.next.GetByName(ctx, name)
+	})
+}
+
+func (c *CachedCountryClient) GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error) {
+	return c.next.GetByCodeBatch(ctx, codes...)
+}
+
+func (c *CachedCountryClient) Probe(ctx context.Context) (int, error) {
+	return c.next.Probe(ctx)
+}
+
+func NewCachedMeteoClient(next MeteoClient, cache repo.CacheRepo) *CachedMeteoClient {
+	return &CachedMeteoClient{next: next, cache: cache}
+}
+
+func (c *CachedMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error) {
+	key := fmt.Sprintf("meteo:%s:%s", formatCoordinate(lat), formatCoordinate(lon))
+
+	forecast, err := doCachedJSON(ctx, c.cache, &c.group, key, forecastCacheTTL, func(ctx context.Context) (cachedForecast, error) {
+		temps, precs, err := c.next.GetForecast(ctx, lat, lon)
+		if err != nil {
+			return cachedForecast{}, err
+		}
+		return cachedForecast{Temps: temps, Precs: precs}, nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return forecast.Temps, forecast.Precs, nil
+}
+
+func (c *CachedMeteoClient) Probe(ctx context.Context) (int, error) {
+	return c.next.Probe(ctx)
+}
+
+func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenAQClient {
+	return &CachedOpenAQClient{next: next, cache: cache}
+}
+
+func (c *CachedOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (float64, float64, error) {
+	key := fmt.Sprintf("aq:%s:%s", formatCoordinate(lat), formatCoordinate(lon))
+
+	aq, err := doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) (cachedAirQuality, error) {
+		pm25, pm10, err := c.next.GetAirQuality(ctx, lat, lon)
+		if err != nil {
+			return cachedAirQuality{}, err
+		}
+		return cachedAirQuality{PM25: pm25, PM10: pm10}, nil
+	})
+	if err != nil {
+		return -1, -1, err
+	}
+
+	return aq.PM25, aq.PM10, nil
+}
+
+func (c *CachedOpenAQClient) Probe(ctx context.Context) (int, error) {
+	return c.next.Probe(ctx)
+}
+
+func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
+	return &CachedCurrencyClient{next: next, cache: cache}
+}
+
+func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string, targets ...string) (model.Currency, error) {
+	base = strings.ToUpper(strings.TrimSpace(base))
+	targets = normalizeCurrencies(targets...)
+	key := "currency:base:" + base + ":targets:" + strings.Join(targets, ",")
+
+	rates, err := doCachedJSON(ctx, c.cache, &c.group, key, currencyCacheTTL, func(ctx context.Context) (model.Currency, error) {
+		return c.next.GetRates(ctx, base, targets...)
+	})
+	if err != nil {
+		return model.Currency{}, err
+	}
+
+	return rates, nil
+}
+
+func (c *CachedCurrencyClient) Probe(ctx context.Context) (int, error) {
+	return c.next.Probe(ctx)
+}
+
+func doCachedJSON[T any](
+	ctx context.Context,
+	cache repo.CacheRepo,
+	group *singleflight.Group,
+	key string,
+	ttl time.Duration,
+	fetch func(context.Context) (T, error),
+) (T, error) {
+	if cached, ok := getCachedJSON[T](ctx, cache, key); ok {
+		return cached, nil
+	}
+
+	value, err, _ := group.Do(key, func() (any, error) {
+		if cached, ok := getCachedJSON[T](ctx, cache, key); ok {
+			return cached, nil
+		}
+
+		result, err := fetch(ctx)
+		if err != nil {
+			return zeroValue[T](), err
+		}
+
+		setCachedJSON(ctx, cache, key, result, ttl)
+		return result, nil
+	})
+	if err != nil {
+		return zeroValue[T](), err
+	}
+
+	typed, ok := value.(T)
+	if !ok {
+		return zeroValue[T](), fmt.Errorf("unexpected cached value type %T", value)
+	}
+	return typed, nil
+}
+
+func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string) (T, bool) {
+	raw, ok, err := cache.GetCache(ctx, key)
+	if err != nil || !ok {
+		return zeroValue[T](), false
+	}
+
+	var value T
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return zeroValue[T](), false
+	}
+	return value, true
+}
+
+func setCachedJSON(ctx context.Context, cache repo.CacheRepo, key string, value any, ttl time.Duration) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return
+	}
+	_ = cache.SetCache(ctx, key, raw, ttl)
+}
+
+func formatCoordinate(value float64) string {
+	return fmt.Sprintf("%.4f", value)
+}
+
+func normalizeCurrencies(targets ...string) []string {
+	seen := make(map[string]struct{}, len(targets))
+	normalized := make([]string, 0, len(targets))
+
+	for _, target := range targets {
+		target = strings.ToUpper(strings.TrimSpace(target))
+		if target == "" {
+			continue
+		}
+		if _, ok := seen[target]; ok {
+			continue
+		}
+		seen[target] = struct{}{}
+		normalized = append(normalized, target)
+	}
+
+	slices.Sort(normalized)
+	return normalized
+}
+
+func zeroValue[T any]() (_ T) {
+	return
+}

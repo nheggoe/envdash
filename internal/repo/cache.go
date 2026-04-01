@@ -6,6 +6,6 @@ import (
 )
 
 type CacheRepo interface {
-	SetCache(ctx context.Context, key string, data any, ttl time.Duration) error
-	GetCache(ctx context.Context, key string) (any, bool)
+	SetCache(ctx context.Context, key string, data []byte, ttl time.Duration) error
+	GetCache(ctx context.Context, key string) ([]byte, bool, error)
 }
