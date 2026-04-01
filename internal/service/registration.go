@@ -202,7 +202,6 @@ func (s *RegistrationImpl) Update(ctx context.Context, id string, fields map[str
 		}
 		fields["country"] = normalizedCountry
 		fields["isoCode"] = normalizedISOCode
-		updatedCountry = normalizedCountry
 		updatedISOCode = normalizedISOCode
 	}
 
