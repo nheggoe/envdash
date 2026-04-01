@@ -231,8 +231,11 @@ func (s *dashboardService) populateCurrency(
 	d.Features.TargetCurrencies = resp.Rates
 }
 
-// mean computes average of values
+// mean computes average of values, returns 0 for empty slices.
 func mean(values []float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
 	var sum float64
 	for _, v := range values {
 		sum += v
