@@ -3,6 +3,7 @@ package firestore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -54,7 +55,7 @@ func (r *CacheRepo) GetCache(ctx context.Context, key string) ([]byte, bool, err
 	}
 	if time.Now().After(entry.ExpiresAt) {
 		if _, err := r.client.Collection(collectionCache).Doc(key).Delete(ctx); err != nil && status.Code(err) != codes.NotFound {
-			return nil, false, fmt.Errorf("cache cleanup failed for key %s: %w", key, err)
+			slog.Warn("cache cleanup failed", "key", key, "error", err)
 		}
 		return nil, false, nil
 	}
