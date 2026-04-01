@@ -1,29 +1,37 @@
 package handler
 
 import (
+	"context"
 	"envdash/internal/response"
 	"envdash/internal/service"
-	"fmt"
 	"net/http"
 )
 
 // NewStatusHandler creates an HTTP handler to expose a status endpoint,
 // responds with service health
-func NewStatusHandler(prefix string, health service.HealthService) http.Handler {
+func NewStatusHandler(prefix string, svc service.HealthService) http.Handler {
+	if svc == nil {
+		panic("health service cannot be nil, failed to initialize")
+	}
+
 	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("%s/status/{$}", prefix), func(w http.ResponseWriter, r *http.Request) {
+	path := prefix + EndpointStatus
+
+	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
+		defer cancel()
+
 		switch r.Method {
 		case http.MethodGet:
-			serviceHealth(health)(w, r)
+			serviceHealth(ctx, w, svc)
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
 	})
+
 	return mux
 }
 
-func serviceHealth(healthService service.HealthService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		response.WriteJSON(w, http.StatusOK, healthService.ServiceHealth(r.Context()))
-	}
+func serviceHealth(ctx context.Context, w http.ResponseWriter, svc service.HealthService) {
+	response.WriteJSON(w, http.StatusOK, svc.ServiceHealth(ctx))
 }
