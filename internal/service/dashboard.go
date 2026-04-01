@@ -10,6 +10,8 @@ import (
 	"envdash/internal/client"
 	"envdash/internal/model"
 	"envdash/internal/repo"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // ErrInvalidCoordinates is returned when country coordinates are missing or invalid
@@ -106,9 +108,13 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 
 	// Populate dashboard fields step by step
 	s.populateCountryData(&dashboard, reg, country, lat, lon)
-	s.populateWeather(ctx, &dashboard, reg, lat, lon)
-	s.populateAirQuality(ctx, &dashboard, reg, lat, lon)
-	s.populateCurrency(ctx, &dashboard, reg, country)
+
+	// fetch weather, AQ, and currency concurrently (all depend on lat/lon from the country fetch above)
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error { s.populateWeather(ctx, &dashboard, reg, lat, lon); return nil })
+	g.Go(func() error { s.populateAirQuality(ctx, &dashboard, reg, lat, lon); return nil })
+	g.Go(func() error { s.populateCurrency(ctx, &dashboard, reg, country); return nil })
+	_ = g.Wait()
 
 	// Trigger threshold events before invoke
 	s.notifier.CheckThresholds(ctx, reg.IsoCode, dashboard.Features)
