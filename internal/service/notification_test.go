@@ -276,8 +276,8 @@ func TestNotificationService_Create(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
-		if !errors.Is(err, model.ErrIncomplete) {
-			t.Errorf("expected model.ErrIncomplete, got %v", err)
+		if _, ok := errors.AsType[*model.ErrInvalidNotification](err); !ok {
+			t.Errorf("expected *model.ErrInvalidNotification, got %T: %v", err, err)
 		}
 	})
 
@@ -289,8 +289,8 @@ func TestNotificationService_Create(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
-		if !errors.Is(err, model.ErrInvalid) {
-			t.Errorf("expected model.ErrInvalid, got %v", err)
+		if _, ok := errors.AsType[*model.ErrInvalidNotification](err); !ok {
+			t.Errorf("expected *model.ErrInvalidNotification, got %T: %v", err, err)
 		}
 	})
 }

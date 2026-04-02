@@ -4,6 +4,7 @@ import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/firestore"
+	"envdash/internal/handler"
 	"envdash/internal/middleware"
 	"envdash/internal/response"
 	"envdash/internal/router"
@@ -37,6 +38,7 @@ func main() {
 		middleware.SetRequestID,
 		middleware.Logging,
 		middleware.CleanURL,
+		middleware.NewAuthenticationMiddleWare(services.Authentication, cfg.Router, handler.EndpointAuth, handler.EndpointStatus),
 		middleware.Recover,
 	)
 

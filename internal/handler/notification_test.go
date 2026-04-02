@@ -23,9 +23,9 @@ type notificationServiceStub struct {
 func newNotificationServiceStub() *notificationServiceStub {
 	return &notificationServiceStub{
 		notifications: map[string]model.Notification{
-			"id-1": {ID: "id-1"},
-			"id-2": {ID: "id-2"},
-			"id-3": {ID: "id-3"},
+			"id-1": {ID: "id-1", URL: "https://example.com", Event: model.EventInvoke},
+			"id-2": {ID: "id-2", URL: "https://example.com", Event: model.EventRegister},
+			"id-3": {ID: "id-3", URL: "https://example.com", Event: model.EventDelete},
 		},
 	}
 }

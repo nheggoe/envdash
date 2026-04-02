@@ -1,10 +1,11 @@
 package model
 
 import (
+	"encoding/json"
 	"envdash/internal/util"
-	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // Event represents a webhook event type.
@@ -18,6 +19,29 @@ const (
 	EventThreshold Event = "THRESHOLD"
 )
 
+func ParseEvent(s string) (Event, error) {
+	e := Event(strings.ToUpper(strings.TrimSpace(s)))
+	switch e {
+	case EventRegister, EventChange, EventDelete, EventInvoke, EventThreshold:
+		return e, nil
+	default:
+		return "", &ErrInvalidNotification{message: fmt.Sprintf("invalid event: %q", s)}
+	}
+}
+
+func (e *Event) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseEvent(s)
+	if err != nil {
+		return err
+	}
+	*e = parsed
+	return nil
+}
+
 type ThresholdField string
 
 const (
@@ -27,28 +51,68 @@ const (
 	FieldPrecipitation ThresholdField = "precipitation"
 )
 
+func ParseThresholdField(s string) (ThresholdField, error) {
+	f := ThresholdField(strings.TrimSpace(s))
+	switch f {
+	case FieldPm25, FieldPm10, FieldTemperature, FieldPrecipitation:
+		return f, nil
+	default:
+		return "", &ErrInvalidNotification{message: fmt.Sprintf("invalid field to monitor: %q", s)}
+	}
+}
+
+func (f *ThresholdField) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseThresholdField(s)
+	if err != nil {
+		return err
+	}
+	*f = parsed
+	return nil
+}
+
 type Operator string
 
 const (
-	OperatorGreaterThan      = ">"
-	OperatorGreaterThanEqual = ">="
-	OperatorLessThan         = "<"
-	OperatorLessThanEqual    = "<="
+	OperatorGreaterThan      Operator = ">"
+	OperatorGreaterThanEqual Operator = ">="
+	OperatorLessThan         Operator = "<"
+	OperatorLessThanEqual    Operator = "<="
 )
 
-var (
-	ErrIncomplete = errors.New("incomplete notification")
-	ErrInvalid    = errors.New("invalid notification")
+func ParseOperator(s string) (Operator, error) {
+	o := Operator(strings.TrimSpace(s))
+	switch o {
+	case OperatorGreaterThan, OperatorGreaterThanEqual, OperatorLessThan, OperatorLessThanEqual:
+		return o, nil
+	default:
+		return "", &ErrInvalidNotification{message: fmt.Sprintf("invalid comparison operator: %q", s)}
+	}
+}
 
-	ErrMissingURL         = errors.New("missing URL")
-	ErrMissingEvent       = errors.New("missing event")
-	ErrMissingThreshold   = errors.New("missing threshold")
-	ErrInvalidURL         = errors.New("invalid URL format")
-	ErrInvalidEvent       = errors.New("invalid event")
-	ErrInvalidCountryCode = errors.New("invalid ISO 3166-1 alpha-2 code")
-	ErrInvalidField       = errors.New("invalid field to monitor")
-	ErrInvalidOperator    = errors.New("invalid comparison operator")
-)
+func (o *Operator) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseOperator(s)
+	if err != nil {
+		return err
+	}
+	*o = parsed
+	return nil
+}
+
+type ErrInvalidNotification struct {
+	message string
+}
+
+func (e *ErrInvalidNotification) Error() string {
+	return e.message
+}
 
 type Threshold struct {
 	Field    ThresholdField `json:"field" firestore:"field"`
@@ -77,38 +141,20 @@ type Notification struct {
 // any field is invalid.
 func (notif *Notification) Validate() error {
 	if notif.URL == "" {
-		return fmt.Errorf("%w: %w", ErrIncomplete, ErrMissingURL)
+		return &ErrInvalidNotification{message: "missing URL"}
 	}
 	if notif.Event == "" {
-		return fmt.Errorf("%w: %w", ErrIncomplete, ErrMissingEvent)
+		return &ErrInvalidNotification{message: "missing event"}
 	}
-	const errTemplate = "%w: %w: %q"
 	parsedURL, err := url.ParseRequestURI(notif.URL)
 	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
-		return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidURL, notif.URL)
-	}
-	predE := func(validEvent Event) bool { return notif.Event == validEvent }
-	if !util.AnyMatch(predE, EventRegister, EventChange, EventDelete, EventInvoke, EventThreshold) {
-		return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidEvent, notif.Event)
+		return &ErrInvalidNotification{message: fmt.Sprintf("invalid url: %q", notif.URL)}
 	}
 	if notif.CountryISOCode != "" && !util.IsValidCountryCode(notif.CountryISOCode) {
-		return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidCountryCode, notif.CountryISOCode)
+		return &ErrInvalidNotification{message: fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", notif.CountryISOCode)}
 	}
 	if notif.Event == EventThreshold && notif.Threshold == nil {
-		return fmt.Errorf("%w: %w", ErrIncomplete, ErrMissingThreshold)
-	}
-	if notif.Threshold != nil {
-		switch notif.Threshold.Field {
-		case FieldPm25, FieldPm10, FieldTemperature, FieldPrecipitation:
-		default:
-			return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidField, notif.Threshold.Field)
-		}
-
-		switch notif.Threshold.Operator {
-		case OperatorLessThan, OperatorLessThanEqual, OperatorGreaterThan, OperatorGreaterThanEqual:
-		default:
-			return fmt.Errorf(errTemplate, ErrInvalid, ErrInvalidOperator, notif.Threshold.Operator)
-		}
+		return &ErrInvalidNotification{message: "missing threshold"}
 	}
 	return nil
 }
