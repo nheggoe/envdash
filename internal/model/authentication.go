@@ -1,12 +1,12 @@
 package model
 
-var _ error = (*ErrIncompleteAuth)(nil)
+var _ error = (*ErrInvalidAuthEntry)(nil)
 
-type ErrIncompleteAuth struct {
+type ErrInvalidAuthEntry struct {
 	message string
 }
 
-func (e *ErrIncompleteAuth) Error() string {
+func (e *ErrInvalidAuthEntry) Error() string {
 	return "incomplete auth entry: " + e.message
 }
 
@@ -25,10 +25,10 @@ type AuthEntry struct {
 //	}
 func (auth *AuthEntry) Validate() error {
 	if auth.Name == "" {
-		return &ErrIncompleteAuth{message: "name cannot be empty"}
+		return &ErrInvalidAuthEntry{message: "name cannot be empty"}
 	}
 	if auth.Email == "" {
-		return &ErrIncompleteAuth{message: "email cannot be empty"}
+		return &ErrInvalidAuthEntry{message: "email cannot be empty"}
 	}
 	return nil
 }

@@ -60,7 +60,7 @@ func registerApiKey(ctx context.Context, w http.ResponseWriter, svc service.Auth
 
 	apiKey, err := svc.NewAPIKey(ctx, entry)
 	if err != nil {
-		if err, ok := errors.AsType[*model.ErrIncompleteAuth](err); ok {
+		if err, ok := errors.AsType[*model.ErrInvalidAuthEntry](err); ok {
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
