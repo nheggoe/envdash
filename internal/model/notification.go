@@ -1,9 +1,11 @@
 package model
 
 import (
+	"encoding/json"
 	"envdash/internal/util"
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // Event represents a webhook event type.
@@ -17,6 +19,29 @@ const (
 	EventThreshold Event = "THRESHOLD"
 )
 
+func ParseEvent(s string) (Event, error) {
+	e := Event(strings.ToUpper(strings.TrimSpace(s)))
+	switch e {
+	case EventRegister, EventChange, EventDelete, EventInvoke, EventThreshold:
+		return e, nil
+	default:
+		return "", &ErrInvalidNotification{message: fmt.Sprintf("invalid event: %q", s)}
+	}
+}
+
+func (e *Event) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseEvent(s)
+	if err != nil {
+		return err
+	}
+	*e = parsed
+	return nil
+}
+
 type ThresholdField string
 
 const (
@@ -26,6 +51,29 @@ const (
 	FieldPrecipitation ThresholdField = "precipitation"
 )
 
+func ParseThresholdField(s string) (ThresholdField, error) {
+	f := ThresholdField(strings.TrimSpace(s))
+	switch f {
+	case FieldPm25, FieldPm10, FieldTemperature, FieldPrecipitation:
+		return f, nil
+	default:
+		return "", &ErrInvalidNotification{message: fmt.Sprintf("invalid field to monitor: %q", s)}
+	}
+}
+
+func (f *ThresholdField) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseThresholdField(s)
+	if err != nil {
+		return err
+	}
+	*f = parsed
+	return nil
+}
+
 type Operator string
 
 const (
@@ -34,6 +82,29 @@ const (
 	OperatorLessThan         Operator = "<"
 	OperatorLessThanEqual    Operator = "<="
 )
+
+func ParseOperator(s string) (Operator, error) {
+	o := Operator(strings.TrimSpace(s))
+	switch o {
+	case OperatorGreaterThan, OperatorGreaterThanEqual, OperatorLessThan, OperatorLessThanEqual:
+		return o, nil
+	default:
+		return "", &ErrInvalidNotification{message: fmt.Sprintf("invalid comparison operator: %q", s)}
+	}
+}
+
+func (o *Operator) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseOperator(s)
+	if err != nil {
+		return err
+	}
+	*o = parsed
+	return nil
+}
 
 type ErrInvalidNotification struct {
 	message string
@@ -79,29 +150,11 @@ func (notif *Notification) Validate() error {
 	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
 		return &ErrInvalidNotification{message: fmt.Sprintf("invalid url: %q", notif.URL)}
 	}
-	switch notif.Event {
-	case EventRegister, EventChange, EventDelete, EventInvoke, EventThreshold:
-	default:
-		return &ErrInvalidNotification{message: fmt.Sprintf("invalid event: %q", notif.Event)}
-	}
 	if notif.CountryISOCode != "" && !util.IsValidCountryCode(notif.CountryISOCode) {
 		return &ErrInvalidNotification{message: fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", notif.CountryISOCode)}
 	}
 	if notif.Event == EventThreshold && notif.Threshold == nil {
 		return &ErrInvalidNotification{message: "missing threshold"}
-	}
-	if notif.Threshold != nil {
-		switch notif.Threshold.Field {
-		case FieldPm25, FieldPm10, FieldTemperature, FieldPrecipitation:
-		default:
-			return &ErrInvalidNotification{message: fmt.Sprintf("invalid field to monitor: %q", notif.Threshold.Field)}
-		}
-
-		switch notif.Threshold.Operator {
-		case OperatorLessThan, OperatorLessThanEqual, OperatorGreaterThan, OperatorGreaterThanEqual:
-		default:
-			return &ErrInvalidNotification{message: fmt.Sprintf("invalid comparison operator: %q", notif.Threshold.Operator)}
-		}
 	}
 	return nil
 }

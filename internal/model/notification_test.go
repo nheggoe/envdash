@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -48,27 +49,6 @@ func TestNotification_Validate(t *testing.T) {
 			wantErr: true,
 			wantMsg: "missing threshold",
 		},
-		{
-			name: "invalid threshold field",
-			notif: Notification{
-				URL: "https://example.com", Event: EventThreshold,
-				Threshold: &Threshold{Field: "unknown", Operator: OperatorGreaterThan, Value: 50},
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid threshold operator",
-			notif: Notification{
-				URL: "https://example.com", Event: EventThreshold,
-				Threshold: &Threshold{Field: FieldPm10, Operator: "!=", Value: 50},
-			},
-			wantErr: true,
-		},
-		{
-			name:    "invalid event",
-			notif:   Notification{URL: "https://example.com", Event: "UNKNOWN"},
-			wantErr: true,
-		},
 	}
 
 	for _, tt := range tests {
@@ -88,6 +68,36 @@ func TestNotification_Validate(t *testing.T) {
 			}
 			if tt.wantMsg != "" && err.Error() != tt.wantMsg {
 				t.Fatalf("expected message %q, got %q", tt.wantMsg, err.Error())
+			}
+		})
+	}
+}
+
+func TestNotification_UnmarshalJSON_RejectsInvalidTypes(t *testing.T) {
+	tests := []struct {
+		name string
+		json string
+	}{
+		{
+			name: "invalid event",
+			json: `{"url":"https://example.com","event":"UNKNOWN"}`,
+		},
+		{
+			name: "invalid threshold field",
+			json: `{"url":"https://example.com","event":"THRESHOLD","threshold":{"field":"unknown","operator":">","value":50}}`,
+		},
+		{
+			name: "invalid threshold operator",
+			json: `{"url":"https://example.com","event":"THRESHOLD","threshold":{"field":"pm10","operator":"!=","value":50}}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var notif Notification
+			err := json.Unmarshal([]byte(tt.json), &notif)
+			if err == nil {
+				t.Fatal("expected error, got nil")
 			}
 		})
 	}
