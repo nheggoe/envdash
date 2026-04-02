@@ -18,7 +18,7 @@ type AuthEntry struct {
 }
 
 // Validate checks if the Name and Email fields in the AuthEntry are non-empty
-// and returns an error with can be checked with
+// and returns an error that can be checked with
 //
 //	if err, ok := errors.AsType[*ErrIncompleteAuth](err); ok {
 //		...
