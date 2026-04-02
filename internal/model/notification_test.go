@@ -11,27 +11,29 @@ func TestNotification_Validate(t *testing.T) {
 	tests := []struct {
 		name    string
 		notif   Notification
-		wantErr error
+		wantErr bool
+		wantMsg string
 	}{
 		{
-			name:    "valid notification",
-			notif:   valid,
-			wantErr: nil,
+			name:  "valid notification",
+			notif: valid,
 		},
 		{
 			name:    "missing URL",
 			notif:   Notification{Event: EventRegister},
-			wantErr: ErrMissingURL,
+			wantErr: true,
+			wantMsg: "missing URL",
 		},
 		{
 			name:    "missing event",
 			notif:   Notification{URL: "https://example.com"},
-			wantErr: ErrMissingEvent,
+			wantErr: true,
+			wantMsg: "missing event",
 		},
 		{
 			name:    "invalid country code",
 			notif:   Notification{URL: "https://example.com", Event: EventRegister, CountryISOCode: "123"},
-			wantErr: ErrInvalidCountryCode,
+			wantErr: true,
 		},
 		{
 			name: "valid threshold",
@@ -39,12 +41,12 @@ func TestNotification_Validate(t *testing.T) {
 				URL: "https://example.com", Event: EventThreshold,
 				Threshold: &Threshold{Field: FieldPm25, Operator: OperatorGreaterThan, Value: 50},
 			},
-			wantErr: nil,
 		},
 		{
 			name:    "threshold event requires threshold details",
 			notif:   Notification{URL: "https://example.com", Event: EventThreshold},
-			wantErr: ErrMissingThreshold,
+			wantErr: true,
+			wantMsg: "missing threshold",
 		},
 		{
 			name: "invalid threshold field",
@@ -52,7 +54,7 @@ func TestNotification_Validate(t *testing.T) {
 				URL: "https://example.com", Event: EventThreshold,
 				Threshold: &Threshold{Field: "unknown", Operator: OperatorGreaterThan, Value: 50},
 			},
-			wantErr: ErrInvalidField,
+			wantErr: true,
 		},
 		{
 			name: "invalid threshold operator",
@@ -60,72 +62,32 @@ func TestNotification_Validate(t *testing.T) {
 				URL: "https://example.com", Event: EventThreshold,
 				Threshold: &Threshold{Field: FieldPm10, Operator: "!=", Value: 50},
 			},
-			wantErr: ErrInvalidOperator,
+			wantErr: true,
 		},
 		{
 			name:    "invalid event",
 			notif:   Notification{URL: "https://example.com", Event: "UNKNOWN"},
-			wantErr: ErrInvalidEvent,
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.notif.Validate()
-			if tt.wantErr == nil {
+			if !tt.wantErr {
 				if err != nil {
 					t.Fatalf("expected no error, got %v", err)
 				}
 				return
 			}
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("expected error %v, got %v", tt.wantErr, err)
-			}
-		})
-	}
-}
-
-func TestNotification_Validate_ErrorCategories(t *testing.T) {
-	tests := []struct {
-		name     string
-		notif    Notification
-		category error
-	}{
-		{
-			name:     "missing URL is incomplete",
-			notif:    Notification{Event: EventRegister},
-			category: ErrIncomplete,
-		},
-		{
-			name:     "missing event is incomplete",
-			notif:    Notification{URL: "https://example.com"},
-			category: ErrIncomplete,
-		},
-		{
-			name:     "invalid country code is invalid",
-			notif:    Notification{URL: "https://example.com", Event: EventRegister, CountryISOCode: "123"},
-			category: ErrInvalid,
-		},
-		{
-			name:     "missing threshold is incomplete",
-			notif:    Notification{URL: "https://example.com", Event: EventThreshold},
-			category: ErrIncomplete,
-		},
-		{
-			name:     "invalid event is invalid",
-			notif:    Notification{URL: "https://example.com", Event: "UNKNOWN"},
-			category: ErrInvalid,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.notif.Validate()
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
-			if !errors.Is(err, tt.category) {
-				t.Fatalf("expected error category %v, got %v", tt.category, err)
+			if _, ok := errors.AsType[*ErrInvalidNotification](err); !ok {
+				t.Fatalf("expected *ErrInvalidNotification, got %T: %v", err, err)
+			}
+			if tt.wantMsg != "" && err.Error() != tt.wantMsg {
+				t.Fatalf("expected message %q, got %q", tt.wantMsg, err.Error())
 			}
 		})
 	}
