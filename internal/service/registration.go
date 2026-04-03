@@ -27,6 +27,7 @@ type RegistrationService interface {
 	Set(ctx context.Context, id string, reg model.Registration) error
 	Update(ctx context.Context, id string, fields map[string]any) error
 	Delete(ctx context.Context, id string) error
+	DeleteMany(ctx context.Context, ids []string) error
 }
 
 // CountryResolver resolves country information for validation.
@@ -236,5 +237,16 @@ func (s *RegistrationImpl) Delete(ctx context.Context, id string) error {
 	}
 
 	s.notifier.Notify(ctx, model.EventDelete, reg.IsoCode, time.Now())
+	return nil
+}
+
+// DeleteMany removes multiple registrations atomically.
+func (s *RegistrationImpl) DeleteMany(ctx context.Context, ids []string) error {
+	if err := s.repo.DeleteMany(ctx, ids); err != nil {
+		if errors.Is(err, repo.ErrNotFound) {
+			return fmt.Errorf("%w: %w", ErrRegistrationNotFound, err)
+		}
+		return fmt.Errorf("delete registrations: %w", err)
+	}
 	return nil
 }

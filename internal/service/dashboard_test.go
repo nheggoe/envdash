@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+var _ repo.RegistrationRepo = (*dashboardRegistrationRepoStub)(nil)
+
 type dashboardRegistrationRepoStub struct {
 	reg model.Registration
 	err error
@@ -40,6 +42,10 @@ func (r *dashboardRegistrationRepoStub) Update(context.Context, string, map[stri
 }
 
 func (r *dashboardRegistrationRepoStub) Delete(context.Context, string) error {
+	return nil
+}
+
+func (r *dashboardRegistrationRepoStub) DeleteMany(context.Context, []string) error {
 	return nil
 }
 

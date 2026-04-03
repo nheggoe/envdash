@@ -36,6 +36,8 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 			getAllRegistrations(ctx, w, svc)
 		case http.MethodHead:
 			headAllRegistrations(ctx, w, svc)
+		case http.MethodDelete:
+			deleteRegistrations(ctx, w, svc, decodeJSON[deleteRegistrationsRequest](r))
 		default:
 			response.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -210,6 +212,44 @@ func deleteRegistrationByID(ctx context.Context, w http.ResponseWriter, svc serv
 				"id", id,
 				"err", err,
 			)
+			response.WriteError(w, http.StatusInternalServerError)
+		}
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type deleteRegistrationsRequest struct {
+	IDs []string `json:"ids"`
+}
+
+func deleteRegistrations(ctx context.Context, w http.ResponseWriter, svc service.RegistrationService, dec decodeResult[deleteRegistrationsRequest]) {
+	if err := dec.err; err != nil {
+		response.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	req := dec.result
+
+	if len(req.IDs) == 0 {
+		response.WriteError(w, http.StatusBadRequest, "ids must not be empty")
+		return
+	}
+
+	for _, id := range req.IDs {
+		if id == "" {
+			response.WriteError(w, http.StatusBadRequest, "ids must not contain empty values")
+			return
+		}
+	}
+
+	if err := svc.DeleteMany(ctx, req.IDs); err != nil {
+		switch {
+		case errors.Is(err, service.ErrRegistrationNotFound):
+			response.WriteError(w, http.StatusNotFound, err.Error())
+		default:
+			slog.Error("failed to batch delete registrations", "err", err)
 			response.WriteError(w, http.StatusInternalServerError)
 		}
 		return

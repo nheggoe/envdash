@@ -7,6 +7,7 @@ import (
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -76,6 +77,18 @@ func (r *inMemoryRegistrationRepo) Delete(_ context.Context, id string) error {
 		return repo.ErrNotFound
 	}
 	delete(r.data, id)
+	return nil
+}
+
+func (r *inMemoryRegistrationRepo) DeleteMany(_ context.Context, ids []string) error {
+	for _, id := range ids {
+		if _, ok := r.data[id]; !ok {
+			return fmt.Errorf("%w %q", repo.ErrNotFound, id)
+		}
+	}
+	for _, id := range ids {
+		delete(r.data, id)
+	}
 	return nil
 }
 
