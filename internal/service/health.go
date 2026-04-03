@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"envdash/internal/model"
+	"envdash/internal/util"
 	"log/slog"
 	"net/http"
 	"time"
@@ -62,6 +63,14 @@ type HealthImpl struct {
 
 // NewHealthService initializes a [HealthService] with the provided [StatusChecker] dependencies for various components.
 func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi StatusChecker, notificationDB Pinger, webhooks WebhookCounter) HealthService {
+	check := util.MustNotNil("health service")
+	check("country api", countryApi)
+	check("meteo api", meteoApi)
+	check("OpenAQ api", openAQApi)
+	check("nominatim api", nominatimApi)
+	check("currency api", currencyApi)
+	check("notification DB", notificationDB)
+	check("webhook counter", webhooks)
 	return HealthImpl{
 		Country:      countryApi,
 		Meteo:        meteoApi,

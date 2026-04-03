@@ -70,8 +70,12 @@ func (s *RegistrationImpl) Set(ctx context.Context, id string, reg model.Registr
 }
 
 // NewRegistrationService initializes a RegistrationService with the provided RegistrationRepo implementation.
-func NewRegistrationService(repo repo.RegistrationRepo, notifier Notifier, countries CountryResolver) RegistrationService {
-	return &RegistrationImpl{repo: repo, notifier: notifier, countries: countries}
+func NewRegistrationService(repo repo.RegistrationRepo, notifier Notifier, countryResolver CountryResolver) RegistrationService {
+	check := util.MustNotNil("registration service")
+	check("registration repository", repo)
+	check("notifier", notifier)
+	check("country resolver", countryResolver)
+	return &RegistrationImpl{repo: repo, notifier: notifier, countries: countryResolver}
 }
 
 // normalizeCountry resolves the canonical country name and ISO code.

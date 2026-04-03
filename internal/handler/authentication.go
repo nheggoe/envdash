@@ -14,9 +14,8 @@ import (
 )
 
 func NewAuthenticationHandler(prefix string, svc service.AuthenticationService) http.Handler {
-	if svc == nil {
-		panic("Authentication service cannot be nil, failed to initialize")
-	}
+	check := util.MustNotNil("authentication handler")
+	check("authentication service", svc)
 
 	mux := http.NewServeMux()
 	path := prefix + EndpointAuth

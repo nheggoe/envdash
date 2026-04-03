@@ -63,6 +63,8 @@ type NotificationImpl struct {
 
 // NewNotificationService initializes a NotificationService with the provided repo.
 func NewNotificationService(repo repo.NotificationRepo) NotificationService {
+	check := util.MustNotNil("notification service")
+	check("notification repository", repo)
 	return &NotificationImpl{repo: repo}
 }
 
