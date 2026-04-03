@@ -117,6 +117,39 @@ func (r *RegistrationRepo) Update(ctx context.Context, id string, fields map[str
 	return nil
 }
 
+// DeleteMany removes multiple registrations atomically. If any ID does
+// not exist, no deletion is committed.
+func (r *RegistrationRepo) DeleteMany(ctx context.Context, ids []string) error {
+	err := r.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		docRefs := make([]*firestore.DocumentRef, 0, len(ids))
+		for _, id := range ids {
+			docRef := r.client.Collection(collectionRegistrations).Doc(id)
+			doc, err := tx.Get(docRef)
+			if err != nil {
+				if status.Code(err) == codes.NotFound {
+					return fmt.Errorf("%w %q", repo.ErrNotFound, id)
+				}
+				return fmt.Errorf("failed to verify registration existence: %w", err)
+			}
+			if !doc.Exists() {
+				return fmt.Errorf("%w %q", repo.ErrNotFound, id)
+			}
+			docRefs = append(docRefs, docRef)
+		}
+
+		for _, docRef := range docRefs {
+			if err := tx.Delete(docRef); err != nil {
+				return fmt.Errorf("failed to stage registration delete: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to delete registrations in transaction: %w", err)
+	}
+	return nil
+}
+
 // Delete removes a registration but verifies its existence first
 // to allow the API to return a 404 error if the ID is invalid.
 func (r *RegistrationRepo) Delete(ctx context.Context, id string) error {

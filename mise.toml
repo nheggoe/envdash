@@ -23,11 +23,16 @@ fi
 '''
 
 
-# ================ integration testing ================
+# ================ testing ================
+
+[tasks."test"]
+env = { _.file = ".env" }
+description = "run all unit tests"
+run = 'go test ./...'
 
 [tasks."test:integration"]
-description = "run integration tests against the Firestore emulator"
 env = { FIRESTORE_EMULATOR_HOST = "localhost:8084" }
+description = "run integration tests against the Firestore emulator"
 usage = '''
 flag "-v --verbose" help="Verbose test output"
 flag "-r --run <pattern>" help="Run only tests matching pattern"
@@ -55,16 +60,16 @@ go test -tags integration -count=1 $FLAGS ./...
 '''
 
 
-# ================ dev ================
+# ================ run ================
 
-[tasks.dev]
+[tasks.prod]
 description = "start the project locally"
 depends = ["build"]
 depends_post = ["cleanup"]
 run = "./bin/server"
 
-[tasks."dev:watch"]
-description = "hot reloading on file change"
+[tasks.dev]
+description = "starts the dev server (with hot reloading on file change)"
 depends_post = ["cleanup"]
 run = "air"
 
@@ -74,10 +79,6 @@ run = "air"
 description = "runs the ci pipeline"
 depends = ["lint", "coverage"]
 
-[tasks.test]
-env = { _.file = ".env" }
-description = "run all tests"
-run = 'go test ./...'
 
 [tasks.vet]
 description = "go vet"
