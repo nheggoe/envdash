@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"log"
+	"log/slog"
 	"strings"
 )
 
@@ -19,7 +20,8 @@ type ResponseConfig struct {
 }
 
 type ServerConfig struct {
-	Port string
+	Port     string
+	LogLevel slog.Level
 }
 
 type ServiceConfig struct {
@@ -32,7 +34,8 @@ type ServiceConfig struct {
 }
 
 type RouterConfig struct {
-	Prefix string
+	BaseURL string
+	Prefix  string
 }
 
 type DatabaseConfig struct {
@@ -42,12 +45,17 @@ type DatabaseConfig struct {
 // MustLoad loads the application's configuration and panics
 // if the loading process encounters an error.
 func MustLoad() Config {
+	p := port.lookupOrDefault("8080")
+	pfx := prefix.lookupOrDefault("/envdash/v1")
+
 	cfg := Config{
 		Server: ServerConfig{
-			Port: port.lookupOrDefault("8080"),
+			Port:     p,
+			LogLevel: parseLogLevel(logLevel.lookupOrDefault("info")),
 		},
 		Router: RouterConfig{
-			Prefix: prefix.lookupOrDefault("/envdash/v1"),
+			Prefix:  pfx,
+			BaseURL: baseURL.lookupOrDefault("http://localhost:" + p + pfx),
 		},
 		Response: ResponseConfig{
 			PrettyPrint: isTruthy(prettyPrint.get()),
@@ -99,6 +107,14 @@ func isTruthy(val string) bool {
 	default:
 		return false
 	}
+}
+
+func parseLogLevel(val string) slog.Level {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(val)); err != nil {
+		log.Fatalf("invalid log level %q: %v", val, err)
+	}
+	return level
 }
 
 func envvarRequiredErr(name envVar) error {

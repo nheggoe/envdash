@@ -69,6 +69,7 @@ depends_post = ["cleanup"]
 run = "./bin/server"
 
 [tasks.dev]
+env = { LOG_LEVEL = "DEBUG" }
 description = "starts the dev server (with hot reloading on file change)"
 depends_post = ["cleanup"]
 run = "air"
