@@ -18,15 +18,14 @@ type APIError struct {
 func WriteError(w http.ResponseWriter, status int, msg ...string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	err := json.NewEncoder(w).
-		Encode(APIError{
-			Status:  status,
-			Error:   http.StatusText(status),
-			Message: strings.Join(msg, " "),
-		})
-	if err != nil {
-		slog.Error("failed to write error",
-			"err", err,
-		)
+
+	apiErr := APIError{
+		Status:  status,
+		Error:   http.StatusText(status),
+		Message: strings.Join(msg, " "),
+	}
+
+	if err := json.NewEncoder(w).Encode(apiErr); err != nil {
+		slog.Error("failed to write error", "err", err)
 	}
 }
