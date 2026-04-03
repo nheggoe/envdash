@@ -5,7 +5,6 @@ import (
 )
 
 func TestRegistrationPatch_ToFields(t *testing.T) {
-	strPtr := func(s string) *string { return &s }
 
 	tests := []struct {
 		name      string
@@ -21,27 +20,46 @@ func TestRegistrationPatch_ToFields(t *testing.T) {
 		},
 		{
 			name:      "country only",
-			patch:     RegistrationPatch{Country: strPtr("Norway")},
+			patch:     RegistrationPatch{Country: new("Norway")},
 			wantKeys:  []string{"country"},
 			wantCount: 1,
 		},
 		{
 			name:      "isoCode only",
-			patch:     RegistrationPatch{IsoCode: strPtr("NO")},
+			patch:     RegistrationPatch{IsoCode: new("NO")},
 			wantKeys:  []string{"isoCode"},
 			wantCount: 1,
 		},
 		{
-			name:      "features only",
-			patch:     RegistrationPatch{Features: &Features{Temperature: true}},
-			wantKeys:  []string{"features"},
+			name:      "single feature expands to dot path",
+			patch:     RegistrationPatch{Features: &FeaturesPatch{Temperature: new(true)}},
+			wantKeys:  []string{"features.temperature"},
 			wantCount: 1,
 		},
 		{
-			name:      "all fields",
-			patch:     RegistrationPatch{Country: strPtr("Norway"), IsoCode: strPtr("NO"), Features: &Features{}},
-			wantKeys:  []string{"country", "isoCode", "features"},
-			wantCount: 3,
+			name:      "multiple features expand to individual dot paths",
+			patch:     RegistrationPatch{Features: &FeaturesPatch{Temperature: new(true), AirQuality: new(false)}},
+			wantKeys:  []string{"features.temperature", "features.airQuality"},
+			wantCount: 2,
+		},
+		{
+			name:      "empty features patch produces no fields",
+			patch:     RegistrationPatch{Features: &FeaturesPatch{}},
+			wantKeys:  nil,
+			wantCount: 0,
+		},
+		{
+			name: "all fields",
+			patch: RegistrationPatch{
+				Country: new("Norway"),
+				IsoCode: new("NO"),
+				Features: &FeaturesPatch{
+					Temperature: new(true),
+					Capital:     new(false),
+				},
+			},
+			wantKeys:  []string{"country", "isoCode", "features.temperature", "features.capital"},
+			wantCount: 4,
 		},
 	}
 
