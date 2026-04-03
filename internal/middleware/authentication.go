@@ -63,7 +63,7 @@ func buildAllowedPaths(prefix string, paths []string) []string {
 func isPublicPath(requestPath string, allowed []string) bool {
 	cleaned := normalizePath(requestPath)
 	for _, path := range allowed {
-		if strings.EqualFold(cleaned, path) {
+		if strings.HasPrefix(cleaned, path) {
 			return true
 		}
 	}
