@@ -1,0 +1,63 @@
+package handler
+
+import (
+	_ "embed"
+	"envdash/internal/response"
+	"log/slog"
+	"net/http"
+	"strings"
+)
+
+const openAPIFile = "/openapi.yaml"
+
+//go:embed swagger-ui.html
+var swaggerHTML []byte
+
+//go:embed openapi.yaml
+var openapiSpec []byte
+
+func NewSpecHandler(prefix, baseURL string) http.Handler {
+	mux := http.NewServeMux()
+	path := prefix + EndpointSpec
+
+	spec := setupServerURL(baseURL)
+	html := strings.Replace(string(swaggerHTML), "spec/openapi.yaml", path+openAPIFile, 1)
+
+	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			serveHTML(w, []byte(html))
+		default:
+			response.WriteError(w, http.StatusMethodNotAllowed)
+		}
+	})
+
+	mux.HandleFunc(path+openAPIFile+"/{$}", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			serveOpenAPISpec(w, []byte(spec))
+		default:
+			response.WriteError(w, http.StatusMethodNotAllowed)
+		}
+	})
+
+	return mux
+}
+
+func setupServerURL(baseURL string) string {
+	return strings.Replace(string(openapiSpec), "http://localhost:8080", baseURL, 1)
+}
+
+func serveHTML(w http.ResponseWriter, html []byte) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := w.Write(html); err != nil {
+		slog.Error("serve openAPI ui:", "err", err)
+	}
+}
+
+func serveOpenAPISpec(w http.ResponseWriter, spec []byte) {
+	w.Header().Set("Content-Type", "application/yaml")
+	if _, err := w.Write([]byte(spec)); err != nil {
+		slog.Error("serve openAPI spec:", "err", err)
+	}
+}
