@@ -25,7 +25,7 @@ fi
 
 # ================ testing ================
 
-[tasks."test:unit"]
+[tasks."test"]
 env = { _.file = ".env" }
 description = "run all unit tests"
 run = 'go test ./...'
