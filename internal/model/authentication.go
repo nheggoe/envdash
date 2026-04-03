@@ -7,7 +7,7 @@ type ErrInvalidAuthEntry struct {
 }
 
 func (e *ErrInvalidAuthEntry) Error() string {
-	return "incomplete auth entry: " + e.message
+	return "invalid auth entry: " + e.message
 }
 
 type AuthEntry struct {
