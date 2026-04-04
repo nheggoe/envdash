@@ -1,0 +1,718 @@
+openapi: 3.1.2
+info:
+  title: Air Quality & Environment Dashboard API
+  description: >
+    REST API for configurable dashboards with environmental data.
+    Aggregates data from multiple external APIs including weather,
+    air quality, geocoding, and currency exchange rates.
+  version: "1.0"
+
+servers:
+  - url: http://localhost:8080
+
+security:
+  - apiKey: [ ]
+
+paths:
+  /auth:
+    post:
+      tags: [ Authentication ]
+      summary: Create API key
+      security: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ name, email ]
+              properties:
+                name:
+                  type: string
+                  example: yourname
+                email:
+                  type: string
+                  format: email
+                  example: you@example.com
+      responses:
+        "201":
+          description: API key created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key:
+                    type: string
+                    example: "sk-envdash-38fe3aa9ee4960d484d37c6604b7c9aa"
+                  createdAt:
+                    type: string
+                    example: "20260403 13:18"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 400
+                error: Bad Request
+                message: "name cannot be empty"
+
+  /auth/{apiKey}:
+    delete:
+      tags: [ Authentication ]
+      summary: Revoke API key
+      security: [ ]
+      parameters:
+        - name: apiKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: API key revoked
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /status:
+    get:
+      security: [ ]
+      tags: [ Diagnostics ]
+      summary: Service health and uptime
+      responses:
+        "200":
+          description: Health status of all dependencies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceHealth"
+
+  /registrations:
+    get:
+      tags: [ Registrations ]
+      summary: List all registrations
+      responses:
+        "200":
+          description: Array of all registrations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Registration"
+
+    head:
+      tags: [ Registrations ]
+      summary: Check registrations exist
+      responses:
+        "200":
+          description: Registrations exist
+
+    post:
+      tags: [ Registrations ]
+      summary: Create a new registration
+      description: >
+        Either `country` or `isoCode` (or both) must be provided.
+        The missing counterpart is resolved automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistrationCreate"
+      responses:
+        "201":
+          description: Registration created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: d7Ws1YF8p2g2kJIIrlmB
+                  lastChange:
+                    type: string
+                    example: "20260403 19:42"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+    delete:
+      tags: [ Registrations ]
+      summary: Batch delete registrations
+      description: >
+        Deletes multiple registrations atomically.
+        If any ID is not found, none are deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchDeleteRequest"
+      responses:
+        "204":
+          description: Registrations deleted
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 400
+                error: Bad Request
+                message: "ids must not be empty"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /registrations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      tags: [ Registrations ]
+      summary: Get registration by ID
+      responses:
+        "200":
+          description: Registration details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Registration"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    put:
+      tags: [ Registrations ]
+      summary: Replace registration
+      description: >
+        Replaces all fields of an existing registration.
+        The request body must not include `id` or `lastChange`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistrationCreate"
+      responses:
+        "200":
+          description: Registration replaced
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 400
+                error: Bad Request
+                message: "id and lastChange must not be included in the request body"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      tags: [ Registrations ]
+      summary: Partial update registration
+      description: >
+        Updates only the provided fields. Feature fields are merged
+        individually (not replaced as a whole).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistrationPatch"
+      responses:
+        "200":
+          description: Registration updated
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 400
+                error: Bad Request
+                message: "no fields to update"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    delete:
+      tags: [ Registrations ]
+      summary: Delete registration
+      responses:
+        "204":
+          description: Registration deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /dashboards/{id}:
+    get:
+      tags: [ Dashboards ]
+      summary: Get live dashboard
+      description: >
+        Retrieves a live dashboard for a registration, aggregating
+        data from all enabled features.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The registration ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /notifications:
+    get:
+      tags: [ Notifications ]
+      summary: List all webhooks
+      responses:
+        "200":
+          description: Array of all registered webhooks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+    post:
+      tags: [ Notifications ]
+      summary: Register a webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationCreate"
+      responses:
+        "201":
+          description: Webhook registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: abc123
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 400
+                error: Bad Request
+                message: "missing URL"
+
+    delete:
+      tags: [ Notifications ]
+      summary: Batch delete webhooks
+      description: >
+        Deletes multiple webhooks atomically.
+        If any ID is not found, none are deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchDeleteRequest"
+      responses:
+        "204":
+          description: Webhooks deleted
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 400
+                error: Bad Request
+                message: "ids must not be empty"
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 404
+                error: Not Found
+                message: "notification not found"
+
+  /notifications/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+
+    get:
+      tags: [ Notifications ]
+      summary: Get webhook by ID
+      responses:
+        "200":
+          description: Webhook details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 404
+                error: Not Found
+                message: "notification with id=abc123 not found"
+
+    delete:
+      tags: [ Notifications ]
+      summary: Delete webhook
+      responses:
+        "204":
+          description: Webhook deleted
+        "404":
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+              example:
+                status: 404
+                error: Not Found
+                message: "notification with id=abc123 not found"
+
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          example:
+            status: 404
+            error: Not Found
+            message: "registration not found"
+
+  schemas:
+    APIError:
+      type: object
+      properties:
+        status:
+          type: integer
+          example: 400
+        error:
+          type: string
+          example: Bad Request
+        message:
+          type: string
+          example: "country or isoCode is required"
+
+    ServiceHealth:
+      type: object
+      properties:
+        countries_api:
+          type: integer
+          description: HTTP status from REST Countries API
+          example: 200
+        meteo_api:
+          type: integer
+          description: HTTP status from Open-Meteo API
+          example: 200
+        openaq_api:
+          type: integer
+          description: HTTP status from OpenAQ API
+          example: 200
+        nominatim_api:
+          type: integer
+          description: HTTP status from Nominatim API
+          example: 200
+        currency_api:
+          type: integer
+          description: HTTP status from Currency API
+          example: 200
+        notification_db:
+          type: integer
+          description: HTTP status for Firestore notification check
+          example: 200
+        webhooks:
+          type: integer
+          description: Number of registered webhooks
+          example: 3
+        version:
+          type: string
+          example: v1
+        uptime:
+          type: integer
+          description: Seconds since service start
+          example: 3600
+
+    Features:
+      type: object
+      properties:
+        temperature:
+          type: boolean
+        precipitation:
+          type: boolean
+        airQuality:
+          type: boolean
+        capital:
+          type: boolean
+        coordinates:
+          type: boolean
+        population:
+          type: boolean
+        area:
+          type: boolean
+        targetCurrencies:
+          type: array
+          items:
+            type: string
+          example: [ "EUR", "USD", "SEK" ]
+
+    Registration:
+      type: object
+      properties:
+        id:
+          type: string
+          example: d7Ws1YF8p2g2kJIIrlmB
+        country:
+          type: string
+          example: Norway
+        isoCode:
+          type: string
+          example: "NO"
+        features:
+          $ref: "#/components/schemas/Features"
+        lastChange:
+          type: string
+          example: "20260403 19:42"
+
+    RegistrationCreate:
+      type: object
+      description: >
+        Either `country` or `isoCode` (or both) must be provided.
+      properties:
+        country:
+          type: string
+          example: Norway
+        isoCode:
+          type: string
+          example: "NO"
+        features:
+          $ref: "#/components/schemas/Features"
+
+    RegistrationPatch:
+      type: object
+      description: >
+        All fields are optional. Feature fields are merged individually.
+      properties:
+        country:
+          type: string
+        isoCode:
+          type: string
+        features:
+          type: object
+          description: Only provided fields are updated
+          properties:
+            temperature:
+              type: boolean
+            precipitation:
+              type: boolean
+            airQuality:
+              type: boolean
+            capital:
+              type: boolean
+            coordinates:
+              type: boolean
+            population:
+              type: boolean
+            area:
+              type: boolean
+            targetCurrencies:
+              type: array
+              items:
+                type: string
+
+    Dashboard:
+      type: object
+      description: Only features enabled in the registration are included.
+      properties:
+        country:
+          type: string
+          example: Norway
+        isoCode:
+          type: string
+          example: "NO"
+        features:
+          $ref: "#/components/schemas/DashboardFeatures"
+        lastRetrieval:
+          type: string
+          example: "20260403 19:43"
+
+    DashboardFeatures:
+      type: object
+      description: Only enabled features are present in the response.
+      properties:
+        temperature:
+          type: number
+          format: double
+          description: Current temperature in Celsius
+          example: -1.7
+        precipitation:
+          type: number
+          format: double
+          description: Precipitation in mm
+          example: 0.091
+        airQuality:
+          $ref: "#/components/schemas/AirQuality"
+        capital:
+          type: string
+          description: Capital city name
+          example: Oslo
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+        population:
+          type: integer
+          example: 5379475
+        area:
+          type: number
+          format: double
+          description: Area in km²
+          example: 323802
+        targetCurrencies:
+          type: object
+          description: Exchange rates from the country's currency
+          additionalProperties:
+            type: number
+            format: double
+          example:
+            EUR: 0.089
+            USD: 0.103
+            SEK: 0.970
+
+    AirQuality:
+      type: object
+      properties:
+        pm25:
+          type: number
+          format: double
+          example: 3.2
+        pm10:
+          type: number
+          format: double
+          example: 8.1
+        level:
+          type: string
+          example: good
+
+    Coordinates:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: double
+          example: 62
+        longitude:
+          type: number
+          format: double
+          example: 10
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          example: abc123
+        url:
+          type: string
+          format: uri
+          example: https://example.com/webhook
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2 code filter (empty matches all)
+          example: "NO"
+        event:
+          $ref: "#/components/schemas/Event"
+        threshold:
+          $ref: "#/components/schemas/Threshold"
+
+    NotificationCreate:
+      type: object
+      required: [ url, event ]
+      properties:
+        url:
+          type: string
+          format: uri
+          example: https://example.com/webhook
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2 code filter (omit to match all)
+          example: "NO"
+        event:
+          $ref: "#/components/schemas/Event"
+        threshold:
+          $ref: "#/components/schemas/Threshold"
+
+    Event:
+      type: string
+      enum: [ REGISTER, CHANGE, DELETE, INVOKE, THRESHOLD ]
+
+    Threshold:
+      type: object
+      description: Required when event is THRESHOLD
+      properties:
+        field:
+          type: string
+          enum: [ pm25, pm10, temperature, precipitation ]
+        operator:
+          type: string
+          enum: [ ">", ">=", "<", "<=" ]
+        value:
+          type: number
+          format: double
+
+    BatchDeleteRequest:
+      type: object
+      required: [ ids ]
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+          example: [ "id-1", "id-2" ]

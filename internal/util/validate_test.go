@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsValidCountryCode(t *testing.T) {
@@ -42,6 +43,50 @@ func Test_isAsciiAlpha(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.message, func(t *testing.T) {
 			assert.Equal(t, tt.want, isAsciiAlpha(tt.args), tt.message)
+		})
+	}
+}
+
+func TestMustNotNil(t *testing.T) {
+	type args struct {
+		source string
+		name   string
+		val    any
+	}
+	tests := []struct {
+		name            string
+		args            args
+		shouldPanic     bool
+		expectedMessage string
+	}{
+		{
+			name: "nil should panic",
+			args: args{
+				source: "service",
+				name:   "db",
+				val:    nil,
+			},
+			shouldPanic:     true,
+			expectedMessage: "service: db cannot be nil",
+		},
+		{
+			name:        "not nil should not panic",
+			args:        args{"service", "db", ""},
+			shouldPanic: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			check := MustNotNil(tt.args.source)
+			if tt.shouldPanic {
+				require.PanicsWithValue(t, tt.expectedMessage, func() {
+					check(tt.args.name, tt.args.val)
+				})
+			} else {
+				require.NotPanics(t, func() {
+					check(tt.args.name, tt.args.val)
+				})
+			}
 		})
 	}
 }

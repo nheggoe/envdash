@@ -19,10 +19,10 @@ import (
 )
 
 func main() {
-	slog.SetLogLoggerLevel(slog.LevelDebug)
-
-	_ = godotenv.Overload()
+	_ = godotenv.Load()
 	cfg := config.MustLoad()
+
+	slog.SetLogLoggerLevel(cfg.Server.LogLevel)
 
 	response.SetPrettyPrint(cfg.Response.PrettyPrint)
 
@@ -39,7 +39,7 @@ func main() {
 		middleware.SetRequestID,
 		middleware.Logging,
 		middleware.CleanURL,
-		middleware.NewAuthenticationMiddleWare(services.Authentication, cfg.Router, handler.EndpointAuth, handler.EndpointStatus),
+		middleware.NewAuthenticationMiddleWare(services.Authentication, cfg.Router, handler.EndpointAuth, handler.EndpointStatus, handler.EndpointSpec),
 		middleware.Recover,
 	)
 

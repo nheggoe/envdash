@@ -8,6 +8,7 @@ const (
 	EndpointNotification = "/notifications"
 	EndpointRegistration = "/registrations"
 	EndpointStatus       = "/status"
+	EndpointSpec         = "/spec"
 )
 
 const defaultTimeout = 5 * time.Second

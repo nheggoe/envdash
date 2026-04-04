@@ -56,6 +56,13 @@ func NewDashboardService(
 	currencyClient client.CurrencyClient,
 	notifier Notifier,
 ) DashboardService {
+	check := util.MustNotNil("dashboard service")
+	check("registration repository", regRepo)
+	check("country client", countryClient)
+	check("Meteo client", meteoClient)
+	check("OpenAQ client", openAQClient)
+	check("currency client", currencyClient)
+	check("notifier", notifier)
 	return &dashboardService{
 		regRepo:        regRepo,
 		countryClient:  countryClient,

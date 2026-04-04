@@ -7,6 +7,8 @@ const (
 	// Server
 	port        envVar = "PORT"
 	prefix      envVar = "PREFIX"
+	baseURL     envVar = "BASE_URL"
+	logLevel    envVar = "LOG_LEVEL"
 	prettyPrint envVar = "PRETTY_PRINT"
 
 	// Client
