@@ -21,7 +21,7 @@ func NewSpecHandler(prefix, baseURL string) http.Handler {
 	path := prefix + EndpointSpec
 
 	spec := setupServerURL(baseURL)
-	html := strings.Replace(string(swaggerHTML), "spec/openapi.yaml", path+openAPIFile, 1)
+	html := strings.Replace(string(swaggerHTML), "spec/openapi.yaml", baseURL+EndpointSpec+openAPIFile, 1)
 
 	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
