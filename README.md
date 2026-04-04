@@ -2,13 +2,16 @@
 
 This project is developed as part of the course PROG2005 - Cloud Technologies at NTNU (Spring 2026).
 
-The system provides a backend service for configurable dashboards that aggregate environmental and geographical data for selected countries. Data is retrieved from multiple external APIs, processed, and exposed through a RESTful interface.
+The system provides a backend service for configurable dashboards that aggregate environmental and geographical data for
+selected countries. Data is retrieved from multiple external APIs, processed, and exposed through a RESTful interface.
 
 ---
 
 ## Overview
 
-The application allows clients to register dashboard configurations for countries and retrieve dynamically generated dashboards based on those configurations. The system integrates external services for weather, air quality, country information, and currency data, and uses Firebase Firestore for persistence.
+The application allows clients to register dashboard configurations for countries and retrieve dynamically generated
+dashboards based on those configurations. The system integrates external services for weather, air quality, country
+information, and currency data, and uses Firebase Firestore for persistence.
 
 The architecture follows a layered design with separation between HTTP handling, business logic, and data access.
 
@@ -50,19 +53,18 @@ http://localhost:8080/envdash/v1
 
 ### Docker
 
-Build the image:
+Build and run with Docker:
 
 ```bash
-docker build -t envdash .
-```
-
-Run the container:
-
-```bash
-docker run --env-file .env \
+docker build -t envdash:latest .
+docker run \
+  --rm \
+  --env-file .env \
   -v $(pwd)/service-account.json:/app/service-account.json \
   -p 8080:8080 \
-  envdash
+  envdash:latest
+
+# <hostport>:<configured-port> (default 8080)
 ```
 
 The service will be available at:
@@ -75,87 +77,130 @@ http://localhost:8080/envdash/v1
 
 ## Configuration
 
-Configuration is handled through environment variables. An example is provided in `.env.example`.
+### Environment Variables
 
-Key variables include:
+Our application supports both `.env` as well as read from the environment directly.
 
-* `PORT`
-* `PREFIX`
-* `COUNTRIES_API_URL`
-* `CURRENCY_API_URL`
-* `OPENAQ_API_URL`
-* `OPEN_METEO_API_URL`
-* `FIREBASE_PROJECT_ID`
-* `GOOGLE_APPLICATION_CREDENTIALS`
+An example of `.env` is provided in `.env.example`.
 
-Firebase requires the following configuration:
+All variables postfixed with `*` means it is required.
 
-```
-FIREBASE_PROJECT_ID=<project-id>
-GOOGLE_APPLICATION_CREDENTIALS=/app/service-account.json
-```
+#### Server Config
+
+| Name           | Default | Description                                                                                              |
+|----------------|---------|----------------------------------------------------------------------------------------------------------|
+| `PORT`         | `8080`  | The port number the server will be listening on.                                                         |
+| `PRETTY_PRINT` | `false` | Configure if the server should response with formatted JSON string.                                      |
+| `LOG_LEVEL`    | `INFO`  | Configure the logger level, supports `DEBUG`, `INFO`, `WARN`, `ERROR`. (from most verbose to most quiet) |          
+
+#### Router Config
+
+| Name       | Default                    | Description                                                                                                               |
+|------------|----------------------------|---------------------------------------------------------------------------------------------------------------------------|
+| `PREFIX`   | `/envdash/v1`              | The path prefix for all endpoints (e.g., `/envdash/v1/status`). Set to empty string to serve from root (e.g., `/status`). |
+| `BASE_URL` | `${HOST}:${PORT}${PREFIX}` | Allows the Swagger UI to points to the correct yaml file when using domain name url. (e.g. `https://example.com`)         |
+
+#### Client Config
+
+| Name                 | Default                                | Description                                       |
+|----------------------|----------------------------------------|---------------------------------------------------|
+| `COUNTRIES_API_URL`  | `http://129.241.150.113:8080/v3.1`     | RESTCountries API URL.                            | 
+| `CURRENCY_API_URL`   | `http://129.241.150.113:9090/currency` | Currency API URL.                                 |
+| `NOMINATIM_API_URL`  | `https://nominatim.openstreetmap.org`  | Nominatim API URL.                                |
+| `OPENAQ_API_URL`     | `https://api.openaq.org/v3`            | OpenAQ API URL.                                   |
+| `OPENAQ_API_KEY`*    |                                        | API key is required to fetch from the OpenAQ API. |
+| `OPEN_METEO_API_URL` | `https://api.open-meteo.com/v1`        | Open Meteo API URL.                               |
+
+#### DB Config
+
+| Name                             | Default                     | Description |
+|----------------------------------|-----------------------------|-------------|
+| `FIREBASE_PROJECT_ID`*           |                             |             |
+| `GOOGLE_APPLICATION_CREDENTIALS` | `service-account-file.json` |             |
 
 ---
 
 ## API Endpoints
 
-All endpoints are prefixed with `/envdash/v1`.
+Here is an overview of all available endpoints, all endpoints are prefixed with the `PREFIX` environmental variable.
 
-### Status
+For detailed API specification, visit the `/spec` endpoint, which serves an interactive OpenAPI 3.1 specification with
+Swagger UI.
 
-| Method | Endpoint | Description          |
-| ------ | -------- | -------------------- |
-| GET    | /status/ | Service health check |
+### Status Endpoints
 
----
+#### `/status`
 
-### Registrations
-
-| Method | Endpoint        | Description                   |
-| ------ | --------------- | ----------------------------- |
-| POST   | /registrations/ | Create a registration         |
-| GET    | /registrations/ | Retrieve all registrations    |
-| HEAD   | /registrations/ | Check availability            |
-| DELETE | /registrations/ | Delete multiple registrations |
-
-| Method | Endpoint             | Description                     |
-| ------ | -------------------- | ------------------------------- |
-| GET    | /registrations/{id}/ | Retrieve a registration         |
-| PUT    | /registrations/{id}/ | Replace a registration          |
-| PATCH  | /registrations/{id}/ | Partially update a registration |
-| DELETE | /registrations/{id}/ | Delete a registration           |
+| Method | Description          |
+|--------|----------------------|
+| `GET`  | Service health check |
 
 ---
 
-### Dashboards
+### Registrations Endpoints
 
-| Method | Endpoint          | Description                          |
-| ------ | ----------------- | ------------------------------------ |
-| GET    | /dashboards/{id}/ | Generate dashboard from registration |
+#### `/registrations`
+
+| Method   | Description                   |
+|----------|-------------------------------|
+| `POST`   | Create a registration         |
+| `GET`    | Retrieve all registrations    |
+| `HEAD`   | Check availability            |
+| `DELETE` | Delete multiple registrations |
+
+#### `/registrations/{id}`
+
+| Method   | Description                     |
+|----------|---------------------------------|
+| `GET`    | Retrieve a registration         |
+| `PUT`    | Replace a registration          |
+| `PATCH`  | Partially update a registration |
+| `DELETE` | Delete a registration           |
 
 ---
 
-### Notifications
+### Dashboards Endpoints
 
-| Method | Endpoint        | Description                   |
-| ------ | --------------- | ----------------------------- |
-| GET    | /notifications/ | Retrieve all notifications    |
-| POST   | /notifications/ | Create notification           |
-| DELETE | /notifications/ | Delete multiple notifications |
+#### `/dashboards/{id}`
 
-| Method | Endpoint             | Description           |
-| ------ | -------------------- | --------------------- |
-| GET    | /notifications/{id}/ | Retrieve notification |
-| DELETE | /notifications/{id}/ | Delete notification   |
+| Method | Description                                                   |
+|--------|---------------------------------------------------------------|
+| `GET`  | Retrieve a populated dashboard for the given configuration ID |
 
 ---
 
-### Authentication
+### Notifications Endpoints
 
-| Method | Endpoint        | Description    |
-| ------ | --------------- | -------------- |
-| POST   | /auth/          | Create API key |
-| DELETE | /auth/{apiKey}/ | Revoke API key |
+#### `/notifications`
+
+| Method   | Description                   |
+|----------|-------------------------------|
+| `GET`    | Retrieve all notifications    |
+| `POST`   | Create a notification         |
+| `DELETE` | Delete multiple notifications |
+
+#### `/notifications/{id}`
+
+| Method   | Description           |
+|----------|-----------------------|
+| `GET`    | Retrieve notification |
+| `DELETE` | Delete notification   |
+
+---
+
+### Authentication Endpoints
+
+#### `/auth`
+
+| Method | Description    |
+|--------|----------------|
+| `POST` | Create API key |
+
+#### `/auth/{apiKey}`
+
+| Method   | Description    |
+|----------|----------------|
+| `DELETE` | Revoke API key |
 
 ---
 
@@ -185,10 +230,22 @@ docs                    Documentation
 
 ## Testing
 
-Run all tests:
+Run all unit tests:
 
 ```bash
 go test ./...
+```
+
+or
+
+```bash
+mise run test
+```
+
+Run all integration tests
+
+```bash
+mise run test:integration
 ```
 
 ---
@@ -204,6 +261,21 @@ The system follows a layered architecture:
 
 ---
 
+## Design Decision
+
+* To be able to handle request with or without trailing-slash, we have implemented the `CleanURL` middleware to
+  normalize all requests.
+  This middleware prepends a tailing slash on all requests without it, to avoid code duplication or necessary redirects.
+
+* We have choosen
+
+* The unauthorized response will take precedence over the not found response on none public endpoints. For example, a
+  request to `/status/not-found` will result in 404 not found, but a request to `/registrations/not-found` will result
+  in 401 unauthorized when there is no-api-key present. This will prevent unauthenticated
+  users from listing valid resource IDs.
+
+---
+
 ## Known Issues
 
 * The system depends on external APIs, which may affect availability and response time.
@@ -213,16 +285,19 @@ The system follows a layered architecture:
 
 ## Group Organization and Decisions
 
-The project was developed by a group of three members working collaboratively without a designated leader. Decisions were made jointly during weekly meetings, where progress, task distribution, and design choices were discussed.
+The project was developed by a group of three members working collaboratively without a designated leader. Decisions
+were made jointly during weekly meetings, where progress, task distribution, and design choices were discussed.
 
-Work was organized through agreed deadlines, and responsibilities were distributed based on group discussions. The group followed consistent coding practices based on prior coursework, and adopted a layered architecture to maintain clear separation of concerns.
+Work was organized through agreed deadlines, and responsibilities were distributed based on group discussions. The group
+followed consistent coding practices based on prior coursework, and adopted a layered architecture to maintain clear
+separation of concerns.
 
 ---
 
 ## Group Contributions
 
 | Name     | Contributions                                                                                                                                                              |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Nick     |                                                                                                                                                                            |
 | Kristine |                                                                                                                                                                            |
 | Mihailo  | Implemented external API clients, contributed to service layer logic, developed the dashboard endpoint, and performed refactoring to improve structure and maintainability |
