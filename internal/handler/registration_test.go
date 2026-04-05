@@ -5,11 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"envdash/internal/client"
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"envdash/internal/response"
 	"envdash/internal/service"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -120,7 +120,7 @@ func (r *stubCountryResolver) GetByCode(_ context.Context, code string) (model.C
 	}
 	c, ok := countries[code]
 	if !ok {
-		return model.Country{}, errors.New("country not found")
+		return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", code))
 	}
 	return c, nil
 }
@@ -136,17 +136,21 @@ func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.C
 	}
 	c, ok := countries[name]
 	if !ok {
-		return model.Country{}, errors.New("country not found")
+		return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", name))
 	}
 	return c, nil
 }
+
+type noopCurrencyValidator struct{}
+
+func (v *noopCurrencyValidator) Validate(context.Context, ...string) error { return nil }
 
 // ==================== test ====================
 
 func setupRegistrationHandler(t *testing.T) http.Handler {
 	t.Helper()
 	inMemoryRepo := newInMemoryRegistrationRepo()
-	svc := service.NewRegistrationService(inMemoryRepo, service.NoopNotifier(), &stubCountryResolver{})
+	svc := service.NewRegistrationService(inMemoryRepo, service.NoopNotifier(), &stubCountryResolver{}, &noopCurrencyValidator{})
 	return NewRegistrationHandler("", svc)
 }
 
