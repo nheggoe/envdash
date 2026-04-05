@@ -23,15 +23,25 @@ func NewCachePurgingJob(interval time.Duration, repo repo.CacheRepo) *CachePurgi
 }
 
 func (job *CachePurgingJob) Start(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("cache purging job panicked", "panic", r)
+		}
+	}()
+
 	defer job.ticker.Stop()
 	slog.Info("cache purging job started")
 	for {
 		select {
 		case <-job.ticker.C:
-			err := job.repo.Purge(ctx)
-			if err != nil {
-				slog.Error("failed to purge cache", "err", err)
-			}
+			func() {
+				ctx, cancel := context.WithTimeout(ctx, 1*time.Second)
+				defer cancel()
+
+				if err := job.repo.Purge(ctx); err != nil {
+					slog.Error("failed to purge cache", "err", err)
+				}
+			}()
 		case <-ctx.Done():
 			slog.Info("cache purging job stopped")
 			return
