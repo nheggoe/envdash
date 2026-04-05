@@ -506,12 +506,12 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 	response.SetPrettyPrint(false)
 
 	services := service.InitServices(config.ServiceConfig{
-		CountryAPI:   countries.URL(),
-		OpenMeteoAPI: meteo.URL(),
-		OpenAQAPI:    openAQ.URL(),
-		OpenAQAPIKey: "integration-test-key",
-		NominatimAPI: nominatim.URL(),
-		CurrencyAPI:  currency.URL(),
+		CountryAPIURL:   countries.URL(),
+		OpenMeteoAPIURL: meteo.URL(),
+		OpenAQAPIURL:    openAQ.URL(),
+		OpenAQAPIKey:    "integration-test-key",
+		NominatimAPIURL: nominatim.URL(),
+		CurrencyAPIURL:  currency.URL(),
 	}, fs.InitRepositories(), fs)
 
 	mux := http.NewServeMux()

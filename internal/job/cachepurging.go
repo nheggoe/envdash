@@ -15,6 +15,7 @@ type CachePurgingJob struct {
 
 func NewCachePurgingJob(interval time.Duration, repo repo.CacheRepo) *CachePurgingJob {
 	util.MustNotNil("cache purging job")("cache repository", repo)
+	slog.Info("cache purging job created", "interval", interval)
 	return &CachePurgingJob{
 		ticker: time.NewTicker(interval),
 		repo:   repo,
