@@ -16,7 +16,6 @@ var (
 // OpenAQClient Interface
 type OpenAQClient interface {
 	GetAirQuality(ctx context.Context, lat, lon float64) (float64, float64, error)
-	Probe(ctx context.Context) (int, error)
 }
 
 // OpenAQClientImpl Implementation

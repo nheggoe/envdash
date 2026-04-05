@@ -47,8 +47,19 @@ func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (model
 	key := "country:code:" + strings.ToUpper(strings.TrimSpace(code))
 
 	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (model.Country, error) {
-		return c.next.GetByCode(ctx, code)
+		countries, err := c.next.GetByCodes(ctx, code)
+		if err != nil {
+			return model.Country{}, err
+		}
+		if len(countries) == 0 {
+			return model.Country{}, NewErrCountryLookup(fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", code))
+		}
+		return countries[0], nil
 	})
+}
+
+func (c *CachedCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
+	return c.next.GetByCodes(ctx, codes...)
 }
 
 func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
@@ -57,14 +68,6 @@ func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (model
 	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (model.Country, error) {
 		return c.next.GetByName(ctx, name)
 	})
-}
-
-func (c *CachedCountryClient) GetByCodeBatch(ctx context.Context, codes ...string) ([]model.Country, error) {
-	return c.next.GetByCodeBatch(ctx, codes...)
-}
-
-func (c *CachedCountryClient) Probe(ctx context.Context) (int, error) {
-	return c.next.Probe(ctx)
 }
 
 // ==================== Meteo ====================
@@ -101,10 +104,6 @@ func (c *CachedMeteoClient) GetForecast(ctx context.Context, lat, lon float64) (
 	return forecast.Temps, forecast.Precs, nil
 }
 
-func (c *CachedMeteoClient) Probe(ctx context.Context) (int, error) {
-	return c.next.Probe(ctx)
-}
-
 // ==================== OpenAQ ====================
 
 type CachedOpenAQClient struct {
@@ -139,16 +138,21 @@ func (c *CachedOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64
 	return aq.PM25, aq.PM10, nil
 }
 
-func (c *CachedOpenAQClient) Probe(ctx context.Context) (int, error) {
-	return c.next.Probe(ctx)
-}
-
 // ==================== Currency ====================
 
 type CachedCurrencyClient struct {
 	next  CurrencyClient
 	cache repo.CacheRepo
 	group singleflight.Group
+}
+
+func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...string) error {
+	for _, code := range currencyCodes {
+		if _, err := c.GetRates(ctx, code, code); err != nil {
+			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
+		}
+	}
+	return nil
 }
 
 func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
@@ -168,10 +172,6 @@ func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string, target
 	}
 
 	return rates, nil
-}
-
-func (c *CachedCurrencyClient) Probe(ctx context.Context) (int, error) {
-	return c.next.Probe(ctx)
 }
 
 // ==================== Shared helpers ====================
@@ -266,10 +266,9 @@ func normalizeCurrencies(targets ...string) []string {
 }
 
 // zeroValue returns the zero value of a type, to avoid the dance:
-// ```
-// var zero T
-// return zero
-// ```
+//
+//	var zero T
+//	return zero
 func zeroValue[T any]() (_ T) {
 	return
 }

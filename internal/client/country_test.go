@@ -18,19 +18,8 @@ import (
 
 type StubCountryClient struct{}
 
-func (s StubCountryClient) GetByCode(ctx context.Context, code string) (_ model.Country, err error) {
-	countries, err := s.GetByCodeBatch(ctx, code)
-	if err != nil {
-		return
-	}
-	if len(countries) == 0 {
-		panic("illegal state")
-	}
-	return countries[0], nil
-}
-
 func (s StubCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
-	all, err := s.GetByCodeBatch(ctx, "no", "se", "nl")
+	all, err := s.GetByCodes(ctx, "no", "se", "nl")
 	if err != nil {
 		return model.Country{}, err
 	}
@@ -39,10 +28,10 @@ func (s StubCountryClient) GetByName(ctx context.Context, name string) (model.Co
 			return c, nil
 		}
 	}
-	return model.Country{}, fmt.Errorf("%w: %q", ErrCountryNotFound, name)
+	return model.Country{}, &ErrCountryLookup{reason: fmt.Sprintf("invalid country: %q", name)}
 }
 
-func (s StubCountryClient) GetByCodeBatch(ctx context.Context, codes ...string) (_ []model.Country, err error) {
+func (s StubCountryClient) GetByCodes(ctx context.Context, codes ...string) (_ []model.Country, err error) {
 	var jsonText string
 	codes = util.Map(codes, strings.ToLower)
 	slices.Sort(codes)
@@ -66,11 +55,7 @@ func (s StubCountryClient) GetByCodeBatch(ctx context.Context, codes ...string) 
 	return countries, nil
 }
 
-func (s StubCountryClient) Probe(ctx context.Context) (int, error) {
-	return 200, nil
-}
-
-func TestCountriesClient_GetByCode(t *testing.T) {
+func TestCountriesClient_GetByCodes(t *testing.T) {
 	tests := []struct {
 		name        string
 		countryCode string
@@ -116,9 +101,10 @@ func TestCountriesClient_GetByCode(t *testing.T) {
 	service := StubCountryClient{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			actual, err := service.GetByCode(t.Context(), tt.countryCode)
+			result, err := service.GetByCodes(t.Context(), tt.countryCode)
 			require.NoError(t, err)
-			assert.Equal(t, tt.expected, actual)
+			require.Len(t, result, 1)
+			assert.Equal(t, tt.expected, result[0])
 		})
 	}
 }

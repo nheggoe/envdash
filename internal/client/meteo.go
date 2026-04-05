@@ -17,7 +17,6 @@ var (
 
 type MeteoClient interface {
 	GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error)
-	Probe(ctx context.Context) (int, error)
 }
 
 // Implementation
