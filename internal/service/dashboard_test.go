@@ -91,7 +91,7 @@ type dashboardCurrencyClientStub struct {
 	calls int
 }
 
-func (c *dashboardCurrencyClientStub) GetRates(context.Context, string, ...string) (model.Currency, error) {
+func (c *dashboardCurrencyClientStub) GetRates(context.Context, string) (model.Currency, error) {
 	c.calls++
 	return model.Currency{Base: "NOK", Rates: c.rates}, nil
 }
