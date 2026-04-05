@@ -3,7 +3,7 @@ package service
 import (
 	"envdash/internal/client"
 	"envdash/internal/config"
-	"envdash/internal/firestore"
+	"envdash/internal/repo"
 )
 
 // Services aggregates all application services
@@ -16,25 +16,23 @@ type Services struct {
 }
 
 // InitServices initializes and returns all services required by the application using the provided configuration.
-func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
+func InitServices(cfg config.ServiceConfig, repos repo.Repositories, db Pinger) Services {
 	rawCountryClient := client.NewCountriesClient(cfg.CountryAPI)
 	rawMeteoClient := client.NewMeteoClient(cfg.OpenMeteoAPI)
 	rawOpenAQClient := client.NewOpenAQClient(cfg.OpenAQAPI, cfg.OpenAQAPIKey)
 	rawNominatimClient := client.NewNominatimClient(cfg.NominatimAPI)
 	rawCurrencyClient := client.NewCurrencyClient(cfg.CurrencyAPI)
-	cache := firestore.NewCacheRepo(fs)
 
-	countryClient := client.NewCachedCountryClient(rawCountryClient, cache)
-	meteoClient := client.NewCachedMeteoClient(rawMeteoClient, cache)
-	openAQClient := client.NewCachedOpenAQClient(rawOpenAQClient, cache)
-	currencyClient := client.NewCachedCurrencyClient(rawCurrencyClient, cache)
+	countryClient := client.NewCachedCountryClient(rawCountryClient, repos.Cache)
+	meteoClient := client.NewCachedMeteoClient(rawMeteoClient, repos.Cache)
+	openAQClient := client.NewCachedOpenAQClient(rawOpenAQClient, repos.Cache)
+	currencyClient := client.NewCachedCurrencyClient(rawCurrencyClient, repos.Cache)
 
-	notificationService := NewNotificationService(firestore.NewNotificationRepo(fs))
-	registrationRepo := firestore.NewRegistrationRepo(fs)
-	registrationService := NewRegistrationService(registrationRepo, notificationService, countryClient, currencyClient)
+	notificationService := NewNotificationService(repos.Notification)
+	registrationService := NewRegistrationService(repos.Registration, notificationService, countryClient, currencyClient)
 
-	newDashboardService := NewDashboardService(
-		registrationRepo,
+	dashboardService := NewDashboardService(
+		repos.Registration,
 		countryClient,
 		meteoClient,
 		openAQClient,
@@ -48,17 +46,17 @@ func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 		rawOpenAQClient,
 		rawNominatimClient,
 		rawCurrencyClient,
-		fs,
+		db,
 		notificationService,
 	)
 
-	authService := NewAuthService(firestore.NewAuthRepo(fs))
+	authService := NewAuthService(repos.Auth)
 
 	return Services{
 		Authentication: authService,
 		Health:         healthService,
 		Registration:   registrationService,
 		Notification:   notificationService,
-		Dashboard:      newDashboardService,
+		Dashboard:      dashboardService,
 	}
 }

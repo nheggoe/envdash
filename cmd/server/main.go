@@ -32,7 +32,8 @@ func main() {
 	fs := firestore.MustFirestore(ctx, cfg.Database)
 	defer fs.Close()
 
-	services := service.InitServices(cfg.Service, fs)
+	repos := fs.InitRepositories()
+	services := service.InitServices(cfg.Service, repos, fs)
 
 	chained := middleware.Chain(
 		middleware.JSONNotFound,
