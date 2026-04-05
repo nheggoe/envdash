@@ -6,6 +6,7 @@ import (
 	"envdash/internal/model"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -26,7 +27,7 @@ type CurrencyClient interface {
 
 // CurrencyClientImpl implements CurrencyClient using the shared HTTP client.
 type CurrencyClientImpl struct {
-	http HTTPClient
+	HTTPClient
 }
 
 func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...string) error {
@@ -40,9 +41,7 @@ func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...stri
 
 // NewCurrencyClient creates a new currency API client.
 func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
-	return &CurrencyClientImpl{
-		http: NewHTTPClient(baseURL, DefaultTimeOut),
-	}
+	return &CurrencyClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
 }
 
 // GetRates fetches all exchange rates for a base currency.
@@ -54,7 +53,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.C
 	base = strings.ToUpper(strings.TrimSpace(base))
 	path := fmt.Sprintf("/%s", base)
 
-	res, err := c.http.Get(ctx, path)
+	res, err := c.Get(ctx, path)
 	if err != nil {
 		return model.Currency{}, fmt.Errorf("currency request failed: %w", err)
 	}
@@ -80,11 +79,11 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.C
 	return currency, nil
 }
 
-func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.http.Probe(ctx, "currency", "/NOK?targets=EUR")
-}
-
 func (c *CurrencyClientImpl) Status(ctx context.Context) int {
-	statusCode, err := c.Probe(ctx)
-	return statusFromProbe(statusCode, err)
+	code, err := c.Probe(ctx, "/NOK")
+	if err != nil {
+		slog.Error("currency probe failed", "error", err)
+		return http.StatusServiceUnavailable
+	}
+	return code
 }
