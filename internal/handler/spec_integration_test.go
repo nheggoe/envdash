@@ -512,7 +512,7 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 		OpenAQAPIKey: "integration-test-key",
 		NominatimAPI: nominatim.URL(),
 		CurrencyAPI:  currency.URL(),
-	}, fs)
+	}, fs.InitRepositories(), fs)
 
 	mux := http.NewServeMux()
 	mux.Handle(prefix+EndpointNotification+"/", NewNotificationHandler(prefix, services.Notification))

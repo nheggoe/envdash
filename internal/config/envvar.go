@@ -21,6 +21,9 @@ const (
 
 	// DB
 	firebaseProjectID envVar = "FIREBASE_PROJECT_ID"
+
+	// Jobs
+	cachePurgeInterval envVar = "CACHE_PURGE_INTERVAL"
 )
 
 type envVar string

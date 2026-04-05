@@ -5,6 +5,7 @@ import (
 	"log"
 	"log/slog"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -13,6 +14,7 @@ type Config struct {
 	Service  ServiceConfig
 	Response ResponseConfig
 	Database DatabaseConfig
+	Job      JobConfig
 }
 
 type ResponseConfig struct {
@@ -40,6 +42,10 @@ type RouterConfig struct {
 
 type DatabaseConfig struct {
 	FirebaseProjectID string
+}
+
+type JobConfig struct {
+	CachePurgeInterval time.Duration
 }
 
 // MustLoad loads the application's configuration and panics
@@ -70,6 +76,9 @@ func MustLoad() Config {
 		},
 		Database: DatabaseConfig{
 			FirebaseProjectID: firebaseProjectID.get(),
+		},
+		Job: JobConfig{
+			CachePurgeInterval: parseDuration(cachePurgeInterval.lookupOrDefault("8h")),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
@@ -115,6 +124,14 @@ func parseLogLevel(val string) slog.Level {
 		log.Fatalf("invalid log level %q: %v", val, err)
 	}
 	return level
+}
+
+func parseDuration(val string) time.Duration {
+	d, err := time.ParseDuration(val)
+	if err != nil {
+		log.Fatalf("invalid duration %q: %v", val, err)
+	}
+	return d
 }
 
 func envvarRequiredErr(name envVar) error {

@@ -22,6 +22,30 @@ type CacheRepo struct {
 	client *firestore.Client
 }
 
+func (r *CacheRepo) Purge(ctx context.Context) error {
+	docs, err := r.client.Collection(collectionCache).
+		Where("expires_at", "<", time.Now()).
+		Documents(ctx).
+		GetAll()
+	if err != nil {
+		return fmt.Errorf("cache purge query failed: %w", err)
+	}
+	if len(docs) == 0 {
+		return nil
+	}
+
+	bw := r.client.BulkWriter(ctx)
+	for _, doc := range docs {
+		if _, err := bw.Delete(doc.Ref); err != nil {
+			slog.Error("failed to delete cache", "err", err)
+		}
+	}
+	bw.End()
+
+	slog.Info("cache purge completed", "deleted", len(docs))
+	return nil
+}
+
 // NewCacheRepo creates a new CacheRepo backed by the given Firestore instance.
 func NewCacheRepo(fs *Firestore) *CacheRepo {
 	return &CacheRepo{client: fs.client}
