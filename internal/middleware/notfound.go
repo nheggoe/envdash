@@ -5,8 +5,6 @@ import (
 	"net/http"
 )
 
-var _ MiddleWare = JSONNotFound
-
 // JSONNotFound overrides the default go plaintext http.Server 404 not found with JSON structure
 func JSONNotFound(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

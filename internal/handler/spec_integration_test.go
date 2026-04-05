@@ -563,13 +563,13 @@ func (a *specApp) CreateNotification(t *testing.T, body string) string {
 	rec := a.Request(t, http.MethodPost, "/notifications/", body)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-	var response struct {
+	var notificationResponse struct {
 		ID string `json:"id"`
 	}
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&response))
-	require.NotEmpty(t, response.ID)
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&notificationResponse))
+	require.NotEmpty(t, notificationResponse.ID)
 
-	return response.ID
+	return notificationResponse.ID
 }
 
 func TestSpecIntegration_Registrations_HeadAndJSONErrors(t *testing.T) {

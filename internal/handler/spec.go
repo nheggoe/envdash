@@ -57,7 +57,7 @@ func serveHTML(w http.ResponseWriter, html []byte) {
 
 func serveOpenAPISpec(w http.ResponseWriter, spec []byte) {
 	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
-	if _, err := w.Write([]byte(spec)); err != nil {
+	if _, err := w.Write(spec); err != nil {
 		slog.Error("serve openAPI spec:", "err", err)
 	}
 }
