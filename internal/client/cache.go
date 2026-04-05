@@ -17,7 +17,7 @@ import (
 )
 
 // Cache TTLs per data source. Volatile data (weather, AQ) expires quickly;
-// stable data (countries) is kept longer to minimise upstream requests.
+// stable data (countries) is kept longer to minimize upstream requests.
 const (
 	countryCacheTTL    = 24 * time.Hour
 	forecastCacheTTL   = 15 * time.Minute
