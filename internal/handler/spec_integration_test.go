@@ -506,13 +506,13 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 	response.SetPrettyPrint(false)
 
 	services := service.InitServices(config.ServiceConfig{
-		CountryAPI:   countries.URL(),
-		OpenMeteoAPI: meteo.URL(),
-		OpenAQAPI:    openAQ.URL(),
-		OpenAQAPIKey: "integration-test-key",
-		NominatimAPI: nominatim.URL(),
-		CurrencyAPI:  currency.URL(),
-	}, fs)
+		CountryAPIURL:   countries.URL(),
+		OpenMeteoAPIURL: meteo.URL(),
+		OpenAQAPIURL:    openAQ.URL(),
+		OpenAQAPIKey:    "integration-test-key",
+		NominatimAPIURL: nominatim.URL(),
+		CurrencyAPIURL:  currency.URL(),
+	}, fs.InitRepositories(), fs)
 
 	mux := http.NewServeMux()
 	mux.Handle(prefix+EndpointNotification+"/", NewNotificationHandler(prefix, services.Notification))
@@ -563,13 +563,13 @@ func (a *specApp) CreateNotification(t *testing.T, body string) string {
 	rec := a.Request(t, http.MethodPost, "/notifications/", body)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-	var response struct {
+	var notificationResponse struct {
 		ID string `json:"id"`
 	}
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&response))
-	require.NotEmpty(t, response.ID)
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&notificationResponse))
+	require.NotEmpty(t, notificationResponse.ID)
 
-	return response.ID
+	return notificationResponse.ID
 }
 
 func TestSpecIntegration_Registrations_HeadAndJSONErrors(t *testing.T) {

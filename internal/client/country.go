@@ -82,12 +82,11 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 	return countries, nil
 }
 
-func (c *CountryClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.HTTPClient.Probe(ctx, "countries", "/alpha/no?fields=name&limit=1")
-}
-
-// Status returns the upstream probe status code, or 503 if the probe fails.
 func (c *CountryClientImpl) Status(ctx context.Context) int {
-	status, err := c.Probe(ctx)
-	return statusFromProbe(status, err)
+	code, err := c.Probe(ctx, "/alpha/no?fields=name&limit=1")
+	if err != nil {
+		slog.Error("countries probe failed", "error", err)
+		return http.StatusServiceUnavailable
+	}
+	return code
 }

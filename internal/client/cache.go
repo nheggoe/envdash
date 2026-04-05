@@ -17,7 +17,7 @@ import (
 )
 
 // Cache TTLs per data source. Volatile data (weather, AQ) expires quickly;
-// stable data (countries) is kept longer to minimise upstream requests.
+// stable data (countries) is kept longer to minimize upstream requests.
 const (
 	countryCacheTTL    = 24 * time.Hour
 	forecastCacheTTL   = 15 * time.Minute
@@ -200,12 +200,9 @@ func doCachedJSON[T any](
 	ttl time.Duration,
 	fetch func(context.Context) (T, error),
 ) (T, error) {
-	if cached, ok := getCachedJSON[T](ctx, cache, key); ok {
-		return cached, nil
-	}
-
 	value, err, _ := group.Do(key, func() (any, error) {
 		if cached, ok := getCachedJSON[T](ctx, cache, key); ok {
+			slog.Debug("cache hit", "key", key)
 			return cached, nil
 		}
 

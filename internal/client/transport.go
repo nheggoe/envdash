@@ -7,18 +7,18 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// ClientOption wraps an http.RoundTripper to add behaviour (headers, rate limiting, etc.).
-type ClientOption func(http.RoundTripper) http.RoundTripper
+// Option wraps an http.RoundTripper to add behaviour (headers, rate limiting, etc.).
+type Option func(http.RoundTripper) http.RoundTripper
 
 // WithHeaders wraps the transport to inject the given headers on every request.
-func WithHeaders(headers map[string]string) ClientOption {
+func WithHeaders(headers map[string]string) Option {
 	return func(base http.RoundTripper) http.RoundTripper {
 		return &headerRoundTripper{base: base, headers: headers}
 	}
 }
 
 // WithRateLimit wraps the transport to enforce a minimum interval between requests.
-func WithRateLimit(interval time.Duration) ClientOption {
+func WithRateLimit(interval time.Duration) Option {
 	limiter := rate.NewLimiter(rate.Every(interval), 1)
 	return func(base http.RoundTripper) http.RoundTripper {
 		return &rateLimitedRoundTripper{base: base, limiter: limiter}

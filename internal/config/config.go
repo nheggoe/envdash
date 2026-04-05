@@ -1,11 +1,26 @@
 package config
 
 import (
-	"errors"
+	"fmt"
 	"log"
 	"log/slog"
 	"strings"
+	"time"
 )
+
+type errEnvVarRequired struct {
+	envVar envVar
+}
+
+func newErrEnvVarRequire(envVar envVar) *errEnvVarRequired {
+	return &errEnvVarRequired{
+		envVar: envVar,
+	}
+}
+
+func (err *errEnvVarRequired) Error() string {
+	return fmt.Sprintf("%q is required", err.envVar)
+}
 
 type Config struct {
 	Server   ServerConfig
@@ -13,6 +28,7 @@ type Config struct {
 	Service  ServiceConfig
 	Response ResponseConfig
 	Database DatabaseConfig
+	Job      JobConfig
 }
 
 type ResponseConfig struct {
@@ -25,12 +41,12 @@ type ServerConfig struct {
 }
 
 type ServiceConfig struct {
-	CountryAPI   string
-	OpenMeteoAPI string
-	OpenAQAPI    string
-	OpenAQAPIKey string
-	NominatimAPI string
-	CurrencyAPI  string
+	CountryAPIURL   string
+	OpenMeteoAPIURL string
+	OpenAQAPIURL    string
+	OpenAQAPIKey    string
+	NominatimAPIURL string
+	CurrencyAPIURL  string
 }
 
 type RouterConfig struct {
@@ -40,6 +56,14 @@ type RouterConfig struct {
 
 type DatabaseConfig struct {
 	FirebaseProjectID string
+	// GoogleApplicationCredentials is not explicitly passed to anywhere in the
+	// codebase, but implicitly read by firestore client. Part of Google's ADC
+	// (Application Default Credentials).
+	GoogleApplicationCredentials string
+}
+
+type JobConfig struct {
+	CachePurgeInterval time.Duration
 }
 
 // MustLoad loads the application's configuration and panics
@@ -51,25 +75,29 @@ func MustLoad() Config {
 	cfg := Config{
 		Server: ServerConfig{
 			Port:     p,
-			LogLevel: parseLogLevel(logLevel.lookupOrDefault("info")),
+			LogLevel: parse(logLevel, "INFO", parseLogLevel),
 		},
 		Router: RouterConfig{
 			Prefix:  pfx,
 			BaseURL: baseURL.lookupOrDefault("http://localhost:" + p + pfx),
 		},
 		Response: ResponseConfig{
-			PrettyPrint: isTruthy(prettyPrint.get()),
+			PrettyPrint: isTruthy(prettyPrint.lookupOrDefault("false")),
 		},
 		Service: ServiceConfig{
-			CountryAPI:   countryApiUrl.get(),
-			OpenMeteoAPI: openMeteoApiUrl.get(),
-			OpenAQAPI:    openaqApiUrl.get(),
-			OpenAQAPIKey: openaqApiKey.get(),
-			NominatimAPI: nominatimApiUrl.get(),
-			CurrencyAPI:  currencyApiUrl.get(),
+			CountryAPIURL:   countryApiUrl.lookupOrDefault("http://129.241.150.113:8080/v3.1"),
+			CurrencyAPIURL:  currencyApiUrl.lookupOrDefault("http://129.241.150.113:9090/currency"),
+			NominatimAPIURL: nominatimApiUrl.lookupOrDefault("https://nominatim.openstreetmap.org"),
+			OpenAQAPIURL:    openaqApiUrl.lookupOrDefault("https://api.openaq.org/v3"),
+			OpenAQAPIKey:    openaqApiKey.get(),
+			OpenMeteoAPIURL: openMeteoApiUrl.lookupOrDefault("https://api.open-meteo.com/v1"),
 		},
 		Database: DatabaseConfig{
-			FirebaseProjectID: firebaseProjectID.get(),
+			FirebaseProjectID:            firebaseProjectID.get(),
+			GoogleApplicationCredentials: googleApplicationCredentials.lookupOrDefault("service-account-file.json"),
+		},
+		Job: JobConfig{
+			CachePurgeInterval: parse(cachePurgeInterval, "8h", parseDuration),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
@@ -79,23 +107,26 @@ func MustLoad() Config {
 }
 
 func validateConfig(cfg Config) error {
-	if cfg.Service.CountryAPI == "" {
-		return envvarRequiredErr(countryApiUrl)
+	if cfg.Service.CountryAPIURL == "" {
+		return newErrEnvVarRequire(countryApiUrl)
 	}
-	if cfg.Service.OpenMeteoAPI == "" {
-		return envvarRequiredErr(openMeteoApiUrl)
+	if cfg.Service.OpenMeteoAPIURL == "" {
+		return newErrEnvVarRequire(openMeteoApiUrl)
 	}
-	if cfg.Service.OpenAQAPI == "" {
-		return envvarRequiredErr(openaqApiUrl)
+	if cfg.Service.OpenAQAPIURL == "" {
+		return newErrEnvVarRequire(openaqApiUrl)
 	}
-	if cfg.Service.NominatimAPI == "" {
-		return envvarRequiredErr(nominatimApiUrl)
+	if cfg.Service.NominatimAPIURL == "" {
+		return newErrEnvVarRequire(nominatimApiUrl)
 	}
-	if cfg.Service.CurrencyAPI == "" {
-		return envvarRequiredErr(currencyApiUrl)
+	if cfg.Service.CurrencyAPIURL == "" {
+		return newErrEnvVarRequire(currencyApiUrl)
+	}
+	if cfg.Service.OpenAQAPIKey == "" {
+		return newErrEnvVarRequire(openaqApiKey)
 	}
 	if cfg.Database.FirebaseProjectID == "" {
-		return envvarRequiredErr(firebaseProjectID)
+		return newErrEnvVarRequire(firebaseProjectID)
 	}
 	return nil
 }
@@ -109,14 +140,23 @@ func isTruthy(val string) bool {
 	}
 }
 
-func parseLogLevel(val string) slog.Level {
+func parseLogLevel(val string) (slog.Level, error) {
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(val)); err != nil {
-		log.Fatalf("invalid log level %q: %v", val, err)
+		return 0, err
 	}
-	return level
+	return level, nil
 }
 
-func envvarRequiredErr(name envVar) error {
-	return errors.New(string(name) + " is required") //nolint:err113 // error constructor
+func parseDuration(val string) (time.Duration, error) {
+	return time.ParseDuration(val)
+}
+
+func parse[T any](env envVar, defaultVal string, f func(string) (T, error)) T {
+	val := env.lookupOrDefault(defaultVal)
+	res, err := f(val)
+	if err != nil {
+		log.Fatalf("failed to parse %s=%q: %v", env, val, err)
+	}
+	return res
 }

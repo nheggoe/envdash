@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,17 +11,13 @@ import (
 
 const DefaultTimeOut = 2 * time.Second
 
-var (
-	ErrEmptyUrl = errors.New("url is empty")
-)
-
 // HTTPClient wraps an http.Client and provides additional functionality for interacting with a base URL.
 type HTTPClient struct {
 	*http.Client
 	baseURL string
 }
 
-func NewHTTPClient(baseURL string, duration time.Duration, opts ...ClientOption) HTTPClient {
+func NewHTTPClient(baseURL string, duration time.Duration, opts ...Option) HTTPClient {
 	transport := &http.Transport{
 		MaxIdleConnsPerHost: 10, //nolint:mnd
 	}
@@ -58,42 +53,19 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 
 // Probe sends an HTTP GET request to the specified path and returns the upstream
 // status code. It only returns an error when the probe itself fails.
-func (c *HTTPClient) Probe(ctx context.Context, name, path string) (statusCode int, err error) {
-	path = strings.TrimSpace(path)
-	url := c.baseURL + path
+func (c *HTTPClient) Probe(ctx context.Context, path string) (int, error) {
+	url := c.baseURL + strings.TrimSpace(path)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		err = fmt.Errorf("error build request for %s: %w", name, err)
-		return
+		return 0, fmt.Errorf("probe request build failed: %w", err)
 	}
-	slog.Debug(
-		"built new request",
-		"name", name,
-		"method", req.Method,
-		"url", req.URL,
-	)
 
 	res, err := c.Do(req)
 	if err != nil {
-		err = fmt.Errorf("request %s failed: %w", name, err)
-		return
+		return 0, fmt.Errorf("probe request failed: %w", err)
 	}
 	defer res.Body.Close()
 
-	statusCode = res.StatusCode
-	return
-}
-
-func statusFromProbe(statusCode int, err error) int {
-	if err != nil {
-		if statusCode != 0 {
-			return statusCode
-		}
-		return http.StatusServiceUnavailable
-	}
-	if statusCode == 0 {
-		return http.StatusServiceUnavailable
-	}
-	return statusCode
+	return res.StatusCode, nil
 }

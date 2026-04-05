@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -25,9 +26,9 @@ type OpenAQClientImpl struct {
 
 func NewOpenAQClient(baseURL, apiKey string) *OpenAQClientImpl {
 	return &OpenAQClientImpl{
-		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut, WithHeaders(map[string]string{
-			"X-API-Key": apiKey,
-		})),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut,
+			WithHeaders(map[string]string{"X-API-Key": apiKey}),
+		),
 	}
 }
 
@@ -100,12 +101,11 @@ func mean(values []float64) float64 {
 	return sum / float64(len(values))
 }
 
-func (c *OpenAQClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.HTTPClient.Probe(ctx, "openaq", "/locations?limit=1")
-}
-
-// Status returns the upstream probe status code, or 503 if the probe fails.
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {
-	statusCode, err := c.Probe(ctx)
-	return statusFromProbe(statusCode, err)
+	code, err := c.Probe(ctx, "/locations?limit=1")
+	if err != nil {
+		slog.Error("openaq probe failed", "error", err)
+		return http.StatusServiceUnavailable
+	}
+	return code
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -66,12 +67,11 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 	return data.Hourly.Temperature, data.Hourly.Precip, nil
 }
 
-func (c *MeteoClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.HTTPClient.Probe(ctx, "meteo", "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
-}
-
-// Status returns the upstream probe status code, or 503 if the probe fails.
 func (c *MeteoClientImpl) Status(ctx context.Context) int {
-	status, err := c.Probe(ctx)
-	return statusFromProbe(status, err)
+	code, err := c.Probe(ctx, "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
+	if err != nil {
+		slog.Error("meteo probe failed", "error", err)
+		return http.StatusServiceUnavailable
+	}
+	return code
 }

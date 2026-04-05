@@ -5,6 +5,7 @@ import (
 	"envdash/internal/config"
 	"envdash/internal/firestore"
 	"envdash/internal/handler"
+	"envdash/internal/job"
 	"envdash/internal/middleware"
 	"envdash/internal/response"
 	"envdash/internal/router"
@@ -32,7 +33,10 @@ func main() {
 	fs := firestore.MustFirestore(ctx, cfg.Database)
 	defer fs.Close()
 
-	services := service.InitServices(cfg.Service, fs)
+	repos := fs.InitRepositories()
+	services := service.InitServices(cfg.Service, repos, fs)
+
+	go job.NewCachePurgingJob(cfg.Job.CachePurgeInterval, repos.Cache).Start(ctx)
 
 	chained := middleware.Chain(
 		middleware.JSONNotFound,

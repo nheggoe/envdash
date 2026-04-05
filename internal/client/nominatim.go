@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -85,6 +86,10 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 }
 
 func (c *NominatimClientImpl) Status(ctx context.Context) int {
-	statusCode, err := c.Probe(ctx, "nominatim", "/search?q=Oslo&format=json&limit=1")
-	return statusFromProbe(statusCode, err)
+	code, err := c.Probe(ctx, "/search?q=Oslo&format=json&limit=1")
+	if err != nil {
+		slog.Error("nominatim probe failed", "error", err)
+		return http.StatusServiceUnavailable
+	}
+	return code
 }

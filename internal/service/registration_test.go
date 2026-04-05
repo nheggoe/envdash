@@ -170,8 +170,8 @@ func (v *noopCurrencyValidator) Validate(context.Context, ...string) error { ret
 // ==================== Tests ====================
 
 func TestRegistrationService_Create(t *testing.T) {
-	repo := newInMemoryRegistrationRepo()
-	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
+	inMemoryRepo := newInMemoryRegistrationRepo()
+	svc := NewRegistrationService(inMemoryRepo, NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	tests := []struct {
@@ -227,7 +227,7 @@ func TestRegistrationService_Create(t *testing.T) {
 				t.Error("expected non-empty LastChange")
 			}
 
-			stored, err := repo.Get(ctx, result.ID)
+			stored, err := inMemoryRepo.Get(ctx, result.ID)
 			if err != nil {
 				t.Fatalf("expected stored registration, got %v", err)
 			}
@@ -309,8 +309,8 @@ func TestRegistrationService_Update(t *testing.T) {
 }
 
 func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
-	repo := newInMemoryRegistrationRepo()
-	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
+	inMemoryRepo := newInMemoryRegistrationRepo()
+	svc := NewRegistrationService(inMemoryRepo, NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -382,9 +382,9 @@ func TestRegistrationService_Delete(t *testing.T) {
 }
 
 func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testing.T) {
-	repo := newInMemoryRegistrationRepo()
+	regRepo := newInMemoryRegistrationRepo()
 	notifier := &recordingNotifier{}
-	svc := NewRegistrationService(repo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
+	svc := NewRegistrationService(regRepo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -410,9 +410,9 @@ func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testin
 }
 
 func TestRegistrationService_Delete_UsesStoredISOCodeForNotification(t *testing.T) {
-	repo := newInMemoryRegistrationRepo()
+	regRepo := newInMemoryRegistrationRepo()
 	notifier := &recordingNotifier{}
-	svc := NewRegistrationService(repo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
+	svc := NewRegistrationService(regRepo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
