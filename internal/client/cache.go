@@ -59,7 +59,20 @@ func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (model
 }
 
 func (c *CachedCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
-	return c.next.GetByCodes(ctx, codes...)
+	if len(codes) == 1 {
+		country, err := c.GetByCode(ctx, codes[0])
+		if err != nil {
+			return nil, err
+		}
+		return []model.Country{country}, nil
+	}
+
+	normalized := normalizeKeys(codes...)
+	key := "country:codes:" + strings.Join(normalized, ",")
+
+	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) ([]model.Country, error) {
+		return c.next.GetByCodes(ctx, normalized...)
+	})
 }
 
 func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
@@ -161,7 +174,7 @@ func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedC
 
 func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string, targets ...string) (model.Currency, error) {
 	base = strings.ToUpper(strings.TrimSpace(base))
-	targets = normalizeCurrencies(targets...)
+	targets = normalizeKeys(targets...)
 	key := "currency:base:" + base + ":targets:" + strings.Join(targets, ",")
 
 	rates, err := doCachedJSON(ctx, c.cache, &c.group, key, currencyCacheTTL, func(ctx context.Context) (model.Currency, error) {
@@ -243,9 +256,9 @@ func formatCoordinate(value float64) string {
 	return fmt.Sprintf("%.4f", value)
 }
 
-// normalizeCurrencies uppercases, deduplicates, and sorts currency codes
+// normalizeKeys uppercases, deduplicates, and sorts string keys
 // so that different orderings of the same set produce the same cache key.
-func normalizeCurrencies(targets ...string) []string {
+func normalizeKeys(targets ...string) []string {
 	seen := make(map[string]struct{}, len(targets))
 	normalized := make([]string, 0, len(targets))
 
