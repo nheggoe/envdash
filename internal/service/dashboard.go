@@ -5,6 +5,7 @@ import (
 	"envdash/internal/util"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"envdash/internal/client"
@@ -231,12 +232,18 @@ func (s *dashboardService) populateCurrency(
 		break
 	}
 
-	resp, err := s.currencyClient.GetRates(ctx, base, reg.Features.TargetCurrencies...)
+	resp, err := s.currencyClient.GetRates(ctx, base)
 	if err != nil {
 		return
 	}
 
-	d.Features.TargetCurrencies = resp.Rates
+	filtered := make(map[string]float64, len(reg.Features.TargetCurrencies))
+	for _, target := range reg.Features.TargetCurrencies {
+		if rate, ok := resp.Rates[strings.ToUpper(target)]; ok {
+			filtered[strings.ToUpper(target)] = rate
+		}
+	}
+	d.Features.TargetCurrencies = filtered
 }
 
 // mean computes average of values, returns 0 for empty slices.

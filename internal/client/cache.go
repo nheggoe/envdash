@@ -161,7 +161,7 @@ type CachedCurrencyClient struct {
 
 func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...string) error {
 	for _, code := range currencyCodes {
-		if _, err := c.GetRates(ctx, code, code); err != nil {
+		if _, err := c.GetRates(ctx, code); err != nil {
 			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
 		}
 	}
@@ -172,13 +172,12 @@ func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedC
 	return &CachedCurrencyClient{next: next, cache: cache}
 }
 
-func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string, targets ...string) (model.Currency, error) {
+func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string) (model.Currency, error) {
 	base = strings.ToUpper(strings.TrimSpace(base))
-	targets = normalizeKeys(targets...)
-	key := "currency:base:" + base + ":targets:" + strings.Join(targets, ",")
+	key := "currency:base:" + base
 
 	rates, err := doCachedJSON(ctx, c.cache, &c.group, key, currencyCacheTTL, func(ctx context.Context) (model.Currency, error) {
-		return c.next.GetRates(ctx, base, targets...)
+		return c.next.GetRates(ctx, base)
 	})
 	if err != nil {
 		return model.Currency{}, err
