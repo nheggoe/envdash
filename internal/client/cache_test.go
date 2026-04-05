@@ -98,10 +98,9 @@ type cachedCurrencyClientStub struct {
 	callTargets [][]string
 }
 
-func (c *cachedCurrencyClientStub) GetRates(_ context.Context, base string, targets ...string) (model.Currency, error) {
+func (c *cachedCurrencyClientStub) GetRates(_ context.Context, base string) (model.Currency, error) {
 	c.calls++
-	recorded := append([]string{base}, targets...)
-	c.callTargets = append(c.callTargets, recorded)
+	c.callTargets = append(c.callTargets, []string{base})
 	return c.response, nil
 }
 
@@ -164,7 +163,7 @@ func TestCachedOpenAQClient_GetAirQuality_DoesNotCacheErrors(t *testing.T) {
 	assert.InDelta(t, 20.0, pm10, 0.001)
 }
 
-func TestCachedCurrencyClient_GetRates_NormalizesTargetSetForCacheKeys(t *testing.T) {
+func TestCachedCurrencyClient_GetRates_NormalizesBaseForCacheKey(t *testing.T) {
 	cache := newCacheRepoStub()
 	next := &cachedCurrencyClientStub{
 		response: model.Currency{
@@ -174,18 +173,16 @@ func TestCachedCurrencyClient_GetRates_NormalizesTargetSetForCacheKeys(t *testin
 	}
 	client := NewCachedCurrencyClient(next, cache)
 
-	first, err := client.GetRates(t.Context(), "nok", "usd", "eur")
+	first, err := client.GetRates(t.Context(), "nok")
 	require.NoError(t, err)
-	second, err := client.GetRates(t.Context(), "NOK", "EUR", "USD")
+	second, err := client.GetRates(t.Context(), "NOK")
 	require.NoError(t, err)
 
 	assert.Equal(t, first, second)
 	assert.Equal(t, 1, next.calls)
-	require.Len(t, next.callTargets, 1)
-	assert.Equal(t, []string{"NOK", "EUR", "USD"}, next.callTargets[0])
 }
 
-func TestCachedCurrencyClient_GetRates_SeparatesDifferentTargetSets(t *testing.T) {
+func TestCachedCurrencyClient_GetRates_SeparatesDifferentBases(t *testing.T) {
 	cache := newCacheRepoStub()
 	next := &cachedCurrencyClientStub{
 		response: model.Currency{
@@ -195,17 +192,17 @@ func TestCachedCurrencyClient_GetRates_SeparatesDifferentTargetSets(t *testing.T
 	}
 	client := NewCachedCurrencyClient(next, cache)
 
-	_, err := client.GetRates(t.Context(), "NOK", "EUR")
+	_, err := client.GetRates(t.Context(), "NOK")
 	require.NoError(t, err)
 
 	next.response = model.Currency{
-		Base:  "NOK",
-		Rates: map[string]float64{"USD": 0.2},
+		Base:  "SEK",
+		Rates: map[string]float64{"EUR": 0.09},
 	}
 
-	resp, err := client.GetRates(t.Context(), "NOK", "USD")
+	resp, err := client.GetRates(t.Context(), "SEK")
 	require.NoError(t, err)
 
 	assert.Equal(t, 2, next.calls)
-	assert.Equal(t, map[string]float64{"USD": 0.2}, resp.Rates)
+	assert.Equal(t, map[string]float64{"EUR": 0.09}, resp.Rates)
 }

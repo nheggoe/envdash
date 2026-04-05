@@ -21,7 +21,7 @@ var (
 
 // CurrencyClient defines the interface for interacting with the currency API.
 type CurrencyClient interface {
-	GetRates(ctx context.Context, base string, targets ...string) (model.Currency, error)
+	GetRates(ctx context.Context, base string) (model.Currency, error)
 }
 
 // CurrencyClientImpl implements CurrencyClient using the shared HTTP client.
@@ -31,7 +31,7 @@ type CurrencyClientImpl struct {
 
 func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...string) error {
 	for _, code := range currencyCodes {
-		if _, err := c.GetRates(ctx, code, code); err != nil {
+		if _, err := c.GetRates(ctx, code); err != nil {
 			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
 		}
 	}
@@ -45,24 +45,14 @@ func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
 	}
 }
 
-// GetRates fetches exchange rates from the currency API.
-func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets ...string) (model.Currency, error) {
-
+// GetRates fetches all exchange rates for a base currency.
+func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.Currency, error) {
 	if base == "" {
 		return model.Currency{}, fmt.Errorf("%w: base currency empty", ErrInvalidCurrency)
 	}
 
-	if len(targets) == 0 {
-		return model.Currency{}, fmt.Errorf("%w: no target currencies provided", ErrInvalidCurrency)
-	}
-
 	base = strings.ToUpper(strings.TrimSpace(base))
-
-	for i := range targets {
-		targets[i] = strings.ToUpper(strings.TrimSpace(targets[i]))
-	}
-
-	path := fmt.Sprintf("/%s?targets=%s", base, strings.Join(targets, ","))
+	path := fmt.Sprintf("/%s", base)
 
 	res, err := c.http.Get(ctx, path)
 	if err != nil {
