@@ -31,7 +31,7 @@ func InitServices(cfg config.ServiceConfig, fs *firestore.Firestore) Services {
 
 	notificationService := NewNotificationService(firestore.NewNotificationRepo(fs))
 	registrationRepo := firestore.NewRegistrationRepo(fs)
-	registrationService := NewRegistrationService(registrationRepo, notificationService, countryClient)
+	registrationService := NewRegistrationService(registrationRepo, notificationService, countryClient, currencyClient)
 
 	newDashboardService := NewDashboardService(
 		registrationRepo,

@@ -4,7 +4,6 @@ import (
 	"context"
 	"envdash/internal/model"
 	"envdash/internal/repo"
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,21 +55,13 @@ type dashboardCountryClientStub struct {
 	calls   int
 }
 
-func (c *dashboardCountryClientStub) GetByCode(context.Context, string) (model.Country, error) {
+func (c *dashboardCountryClientStub) GetByCodes(context.Context, ...string) ([]model.Country, error) {
 	c.calls++
-	return c.country, nil
+	return []model.Country{c.country}, nil
 }
 
 func (c *dashboardCountryClientStub) GetByName(context.Context, string) (model.Country, error) {
 	return c.country, nil
-}
-
-func (c *dashboardCountryClientStub) GetByCodeBatch(context.Context, ...string) ([]model.Country, error) {
-	return []model.Country{c.country}, nil
-}
-
-func (c *dashboardCountryClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
 }
 
 type dashboardMeteoClientStub struct {
@@ -84,10 +75,6 @@ func (c *dashboardMeteoClientStub) GetForecast(context.Context, float64, float64
 	return c.temps, c.precs, nil
 }
 
-func (c *dashboardMeteoClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
-}
-
 type dashboardOpenAQClientStub struct {
 	pm25  float64
 	pm10  float64
@@ -99,10 +86,6 @@ func (c *dashboardOpenAQClientStub) GetAirQuality(context.Context, float64, floa
 	return c.pm25, c.pm10, nil
 }
 
-func (c *dashboardOpenAQClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
-}
-
 type dashboardCurrencyClientStub struct {
 	rates map[string]float64
 	calls int
@@ -111,10 +94,6 @@ type dashboardCurrencyClientStub struct {
 func (c *dashboardCurrencyClientStub) GetRates(context.Context, string, ...string) (model.Currency, error) {
 	c.calls++
 	return model.Currency{Base: "NOK", Rates: c.rates}, nil
-}
-
-func (c *dashboardCurrencyClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
 }
 
 func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {

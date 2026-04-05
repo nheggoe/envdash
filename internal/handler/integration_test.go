@@ -39,7 +39,7 @@ func setupRegistrationIntegration(t *testing.T) http.Handler {
 	t.Helper()
 	fs := setupFirestoreEmulator(t)
 	notifSvc := service.NewNotificationService(firestore.NewNotificationRepo(fs))
-	regSvc := service.NewRegistrationService(firestore.NewRegistrationRepo(fs), notifSvc, &stubCountryResolver{})
+	regSvc := service.NewRegistrationService(firestore.NewRegistrationRepo(fs), notifSvc, &stubCountryResolver{}, &noopCurrencyValidator{})
 	return NewRegistrationHandler("", regSvc)
 }
 

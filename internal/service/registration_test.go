@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"envdash/internal/client"
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"errors"
@@ -121,7 +122,7 @@ func newStubCountryResolver() *stubCountryResolver {
 func (r *stubCountryResolver) GetByCode(_ context.Context, code string) (model.Country, error) {
 	c, ok := r.countries[code]
 	if !ok {
-		return model.Country{}, errors.New("country not found")
+		return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", code))
 	}
 	return c, nil
 }
@@ -132,7 +133,7 @@ func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.C
 			return c, nil
 		}
 	}
-	return model.Country{}, errors.New("country not found")
+	return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", name))
 }
 
 type recordedNotification struct {
@@ -162,56 +163,57 @@ func (n *recordingNotifier) Last() (recordedNotification, bool) {
 	return n.records[len(n.records)-1], true
 }
 
+type noopCurrencyValidator struct{}
+
+func (v *noopCurrencyValidator) Validate(context.Context, ...string) error { return nil }
+
 // ==================== Tests ====================
 
 func TestRegistrationService_Create(t *testing.T) {
 	repo := newInMemoryRegistrationRepo()
-	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver())
+	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	tests := []struct {
 		name    string
 		reg     model.Registration
-		wantErr error
+		wantErr bool
 	}{
 		{
-			name:    "valid with country",
-			reg:     model.Registration{Country: "Norway", IsoCode: "NO", Features: &model.Features{Temperature: true}},
-			wantErr: nil,
+			name: "valid with country",
+			reg:  model.Registration{Country: "Norway", IsoCode: "NO", Features: &model.Features{Temperature: true}},
 		},
 		{
-			name:    "valid with isoCode only",
-			reg:     model.Registration{IsoCode: "NO"},
-			wantErr: nil,
+			name: "valid with isoCode only",
+			reg:  model.Registration{IsoCode: "NO"},
 		},
 		{
-			name:    "valid with country only",
-			reg:     model.Registration{Country: "Norway"},
-			wantErr: nil,
+			name: "valid with country only",
+			reg:  model.Registration{Country: "Norway"},
 		},
 		{
 			name:    "missing both country and isoCode",
 			reg:     model.Registration{},
-			wantErr: ErrMissingCountry,
+			wantErr: true,
 		},
 		{
 			name:    "mismatched country and isoCode",
 			reg:     model.Registration{Country: "Norway", IsoCode: "SE"},
-			wantErr: ErrCountryMismatch,
+			wantErr: true,
 		},
 		{
 			name:    "invalid country",
 			reg:     model.Registration{Country: "Middle Earth"},
-			wantErr: ErrInvalidCountry,
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result, err := svc.Create(ctx, tt.reg)
-			if tt.wantErr != nil {
-				if err == nil || !errors.Is(err, tt.wantErr) {
-					t.Errorf("expected error %v, got %v", tt.wantErr, err)
+			if tt.wantErr {
+				if _, ok := errors.AsType[*ErrFailedRegistration](err); !ok {
+					t.Errorf("expected ErrFailedRegistration, got %v", err)
 				}
 				return
 			}
@@ -240,7 +242,7 @@ func TestRegistrationService_Create(t *testing.T) {
 }
 
 func TestRegistrationService_GetByID(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -268,7 +270,7 @@ func TestRegistrationService_GetByID(t *testing.T) {
 }
 
 func TestRegistrationService_Update(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -308,7 +310,7 @@ func TestRegistrationService_Update(t *testing.T) {
 
 func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 	repo := newInMemoryRegistrationRepo()
-	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver())
+	svc := NewRegistrationService(repo, NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -352,7 +354,7 @@ func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 }
 
 func TestRegistrationService_Delete(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -382,7 +384,7 @@ func TestRegistrationService_Delete(t *testing.T) {
 func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testing.T) {
 	repo := newInMemoryRegistrationRepo()
 	notifier := &recordingNotifier{}
-	svc := NewRegistrationService(repo, notifier, newStubCountryResolver())
+	svc := NewRegistrationService(repo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -410,7 +412,7 @@ func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testin
 func TestRegistrationService_Delete_UsesStoredISOCodeForNotification(t *testing.T) {
 	repo := newInMemoryRegistrationRepo()
 	notifier := &recordingNotifier{}
-	svc := NewRegistrationService(repo, notifier, newStubCountryResolver())
+	svc := NewRegistrationService(repo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	created, err := svc.Create(ctx, model.Registration{Country: "Norway", IsoCode: "NO"})
@@ -436,7 +438,7 @@ func TestRegistrationService_Delete_UsesStoredISOCodeForNotification(t *testing.
 }
 
 func TestRegistrationService_GetAll(t *testing.T) {
-	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver())
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
 	regs, err := svc.GetAll(ctx)

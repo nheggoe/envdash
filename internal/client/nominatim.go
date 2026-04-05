@@ -20,7 +20,6 @@ var (
 
 type NominatimClient interface {
 	Search(ctx context.Context, query string) (float64, float64, error)
-	Probe(ctx context.Context) (int, error)
 }
 
 type NominatimClientImpl struct {

@@ -5,6 +5,7 @@ import (
 	"envdash/internal/model"
 	"envdash/internal/response"
 	"envdash/internal/service"
+	"envdash/internal/util"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -18,9 +19,7 @@ import (
 //
 // More on ServerMux patterns: https://pkg.go.dev/net/http#hdr-Patterns-ServeMux
 func NewRegistrationHandler(prefix string, svc service.RegistrationService) http.Handler {
-	if svc == nil {
-		panic("registration service cannot be nil, failed to initialize")
-	}
+	util.MustNotNil("registration handler")("registration service", svc)
 
 	mux := http.NewServeMux()
 	path := prefix + EndpointRegistration
@@ -78,15 +77,12 @@ func register(ctx context.Context, w http.ResponseWriter, svc service.Registrati
 
 	result, err := svc.Create(ctx, reg)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrMissingCountry),
-			errors.Is(err, service.ErrInvalidCountry),
-			errors.Is(err, service.ErrCountryMismatch):
+		if err, ok := errors.AsType[*service.ErrFailedRegistration](err); ok {
 			response.WriteError(w, http.StatusBadRequest, err.Error())
-		default:
-			slog.Error("Registration creation failed", "error", err)
-			response.WriteError(w, http.StatusInternalServerError)
+			return
 		}
+		slog.Error("Registration creation failed", "error", err)
+		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 
@@ -147,21 +143,15 @@ func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc ser
 	}
 
 	if err := svc.Set(ctx, id, reg); err != nil {
-		switch {
-		case errors.Is(err, service.ErrRegistrationNotFound):
+		if errFailedReg, ok := errors.AsType[*service.ErrFailedRegistration](err); ok {
+			response.WriteError(w, http.StatusBadRequest, errFailedReg.Error())
+			return
+		} else if errors.Is(err, service.ErrRegistrationNotFound) {
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
-		case errors.Is(err, service.ErrMissingCountry),
-			errors.Is(err, service.ErrInvalidCountry),
-			errors.Is(err, service.ErrCountryMismatch):
-			response.WriteError(w, http.StatusBadRequest, err.Error())
-		default:
-			slog.Error(
-				"failed to replace registration",
-				"id", id,
-				"err", err,
-			)
-			response.WriteError(w, http.StatusInternalServerError)
+			return
 		}
+		slog.Error("failed to replace registration", "id", id, "err", err)
+		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 
@@ -181,17 +171,15 @@ func updateRegistrationByID(ctx context.Context, w http.ResponseWriter, svc serv
 	}
 
 	if err := svc.Update(ctx, id, fields); err != nil {
-		switch {
-		case errors.Is(err, service.ErrRegistrationNotFound):
+		if errFailedReg, ok := errors.AsType[*service.ErrFailedRegistration](err); ok {
+			response.WriteError(w, http.StatusBadRequest, errFailedReg.Error())
+			return
+		} else if errors.Is(err, service.ErrRegistrationNotFound) {
 			response.WriteError(w, http.StatusNotFound, err.Error())
-		case errors.Is(err, service.ErrMissingCountry),
-			errors.Is(err, service.ErrInvalidCountry),
-			errors.Is(err, service.ErrCountryMismatch):
-			response.WriteError(w, http.StatusBadRequest, err.Error())
-		default:
-			slog.Error("failed to update registration", "id", id, "err", err)
-			response.WriteError(w, http.StatusInternalServerError)
+			return
 		}
+		slog.Error("failed to update registration", "id", id, "err", err)
+		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
 

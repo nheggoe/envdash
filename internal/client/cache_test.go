@@ -4,7 +4,6 @@ import (
 	"context"
 	"envdash/internal/model"
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 
@@ -52,22 +51,14 @@ type cachedCountryClientStub struct {
 	nameCalls int
 }
 
-func (c *cachedCountryClientStub) GetByCode(context.Context, string) (model.Country, error) {
+func (c *cachedCountryClientStub) GetByCodes(context.Context, ...string) ([]model.Country, error) {
 	c.codeCalls++
-	return c.country, nil
+	return []model.Country{c.country}, nil
 }
 
 func (c *cachedCountryClientStub) GetByName(context.Context, string) (model.Country, error) {
 	c.nameCalls++
 	return c.country, nil
-}
-
-func (c *cachedCountryClientStub) GetByCodeBatch(context.Context, ...string) ([]model.Country, error) {
-	return []model.Country{c.country}, nil
-}
-
-func (c *cachedCountryClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
 }
 
 type cachedMeteoClientStub struct {
@@ -79,10 +70,6 @@ type cachedMeteoClientStub struct {
 func (c *cachedMeteoClientStub) GetForecast(context.Context, float64, float64) ([]float64, []float64, error) {
 	c.calls++
 	return c.temps, c.precs, nil
-}
-
-func (c *cachedMeteoClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
 }
 
 type airQualityResult struct {
@@ -105,10 +92,6 @@ func (c *cachedOpenAQClientStub) GetAirQuality(context.Context, float64, float64
 	return result.pm25, result.pm10, result.err
 }
 
-func (c *cachedOpenAQClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
-}
-
 type cachedCurrencyClientStub struct {
 	response    model.Currency
 	calls       int
@@ -120,10 +103,6 @@ func (c *cachedCurrencyClientStub) GetRates(_ context.Context, base string, targ
 	recorded := append([]string{base}, targets...)
 	c.callTargets = append(c.callTargets, recorded)
 	return c.response, nil
-}
-
-func (c *cachedCurrencyClientStub) Probe(context.Context) (int, error) {
-	return http.StatusOK, nil
 }
 
 func TestCachedCountryClient_GetByCode_CachesResponses(t *testing.T) {

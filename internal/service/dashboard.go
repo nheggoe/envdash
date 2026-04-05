@@ -84,10 +84,11 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		reg.Features = &model.Features{}
 	}
 
-	country, err := s.countryClient.GetByCode(ctx, reg.IsoCode)
+	countries, err := s.countryClient.GetByCodes(ctx, reg.IsoCode)
 	if err != nil {
 		return model.Dashboard{}, err
 	}
+	country := countries[0]
 	if reg.Country == "" {
 		reg.Country = country.Name.Common
 	}

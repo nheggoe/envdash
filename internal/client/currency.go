@@ -22,18 +22,26 @@ var (
 // CurrencyClient defines the interface for interacting with the currency API.
 type CurrencyClient interface {
 	GetRates(ctx context.Context, base string, targets ...string) (model.Currency, error)
-	Probe(ctx context.Context) (int, error)
 }
 
 // CurrencyClientImpl implements CurrencyClient using the shared HTTP client.
 type CurrencyClientImpl struct {
-	HTTPClient
+	http HTTPClient
+}
+
+func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...string) error {
+	for _, code := range currencyCodes {
+		if _, err := c.GetRates(ctx, code, code); err != nil {
+			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
+		}
+	}
+	return nil
 }
 
 // NewCurrencyClient creates a new currency API client.
 func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
 	return &CurrencyClientImpl{
-		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut),
+		http: NewHTTPClient(baseURL, DefaultTimeOut),
 	}
 }
 
@@ -56,7 +64,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 
 	path := fmt.Sprintf("/%s?targets=%s", base, strings.Join(targets, ","))
 
-	res, err := c.Get(ctx, path)
+	res, err := c.http.Get(ctx, path)
 	if err != nil {
 		return model.Currency{}, fmt.Errorf("currency request failed: %w", err)
 	}
@@ -83,7 +91,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string, targets 
 }
 
 func (c *CurrencyClientImpl) Probe(ctx context.Context) (int, error) {
-	return c.HTTPClient.Probe(ctx, "currency", "/NOK?targets=EUR")
+	return c.http.Probe(ctx, "currency", "/NOK?targets=EUR")
 }
 
 func (c *CurrencyClientImpl) Status(ctx context.Context) int {
