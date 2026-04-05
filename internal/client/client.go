@@ -22,7 +22,7 @@ type HTTPClient struct {
 	baseURL string
 }
 
-func NewHTTPClient(baseURL string, duration time.Duration, opts ...ClientOption) HTTPClient {
+func NewHTTPClient(baseURL string, duration time.Duration, opts ...Option) HTTPClient {
 	transport := &http.Transport{
 		MaxIdleConnsPerHost: 10, //nolint:mnd
 	}
