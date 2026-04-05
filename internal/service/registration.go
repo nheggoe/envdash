@@ -245,7 +245,7 @@ func (svc *RegistrationImpl) normalizeRegistration(ctx context.Context, reg *mod
 func (svc *RegistrationImpl) validateRegistration(ctx context.Context, reg model.Registration) error {
 	if reg.Features != nil {
 		if err := svc.currencyValidator.Validate(ctx, reg.Features.TargetCurrencies...); err != nil {
-			return fmt.Errorf("validate registration: %w", err)
+			return &ErrFailedRegistration{reason: err.Error()}
 		}
 	}
 
