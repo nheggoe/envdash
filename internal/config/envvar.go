@@ -37,6 +37,7 @@ type envVar string
 func (env envVar) get() string {
 	return os.Getenv(string(env))
 }
+
 func (env envVar) set(val string) {
 	if err := os.Setenv(string(env), val); err != nil {
 		log.Fatalf("failed to set the %s=%q", env, val)

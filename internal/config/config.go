@@ -75,7 +75,7 @@ func MustLoad() Config {
 	cfg := Config{
 		Server: ServerConfig{
 			Port:     p,
-			LogLevel: parseLogLevel(logLevel.lookupOrDefault("INFO")),
+			LogLevel: parse(logLevel, "INFO", parseLogLevel),
 		},
 		Router: RouterConfig{
 			Prefix:  pfx,
@@ -97,7 +97,7 @@ func MustLoad() Config {
 			GoogleApplicationCredentials: googleApplicationCredentials.lookupOrDefault("service-account-file.json"),
 		},
 		Job: JobConfig{
-			CachePurgeInterval: parseDuration(cachePurgeInterval.lookupOrDefault("8h")),
+			CachePurgeInterval: parse(cachePurgeInterval, "8h", parseDuration),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
@@ -140,18 +140,23 @@ func isTruthy(val string) bool {
 	}
 }
 
-func parseLogLevel(val string) slog.Level {
+func parseLogLevel(val string) (slog.Level, error) {
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(val)); err != nil {
-		log.Fatalf("invalid log level %q: %v", val, err)
+		return 0, err
 	}
-	return level
+	return level, nil
 }
 
-func parseDuration(val string) time.Duration {
-	d, err := time.ParseDuration(val)
+func parseDuration(val string) (time.Duration, error) {
+	return time.ParseDuration(val)
+}
+
+func parse[T any](env envVar, defaultVal string, f func(string) (T, error)) T {
+	val := env.lookupOrDefault(defaultVal)
+	res, err := f(val)
 	if err != nil {
-		log.Fatalf("invalid duration %q: %v", val, err)
+		log.Fatalf("failed to parse %s=%q: %v", env, val, err)
 	}
-	return d
+	return res
 }
