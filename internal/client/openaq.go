@@ -26,9 +26,9 @@ type OpenAQClientImpl struct {
 
 func NewOpenAQClient(baseURL, apiKey string) *OpenAQClientImpl {
 	return &OpenAQClientImpl{
-		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut, WithHeaders(map[string]string{
-			"X-API-Key": apiKey,
-		})),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut,
+			WithHeaders(map[string]string{"X-API-Key": apiKey}),
+		),
 	}
 }
 
