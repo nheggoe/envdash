@@ -76,6 +76,9 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 	if err := json.NewDecoder(res.Body).Decode(&countries); err != nil {
 		return nil, fmt.Errorf("decode countries: %w", err)
 	}
+	if len(countries) == 0 {
+		return nil, &ErrCountryLookup{reason: fmt.Sprintf("no countries found for codes: %q", strings.Join(codes, ","))}
+	}
 	return countries, nil
 }
 

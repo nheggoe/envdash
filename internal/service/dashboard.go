@@ -88,9 +88,6 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	if err != nil {
 		return model.Dashboard{}, err
 	}
-	if len(countries) == 0 {
-		return model.Dashboard{}, fmt.Errorf("no country found for code %q", reg.IsoCode)
-	}
 	country := countries[0]
 	if reg.Country == "" {
 		reg.Country = country.Name.Common
