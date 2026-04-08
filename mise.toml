@@ -38,9 +38,20 @@ flag "-v --verbose" help="Verbose test output"
 flag "-r --run <pattern>" help="Run only tests matching pattern"
 '''
 run = '''
+set -m  # job control: backgrounded jobs get their own process group (pgid == $!)
+
 gcloud emulators firestore start --host-port=localhost:8084 --quiet 2>/dev/null &
-EMULATOR_PID=$!
-trap 'curl -s -X POST http://localhost:8084/shutdown > /dev/null 2>&1' EXIT
+EMULATOR_PGID=$!
+
+cleanup() {
+  # negative PID = signal the entire process group (gcloud.sh -> python -> bash -> java)
+  kill -TERM -"$EMULATOR_PGID" 2>/dev/null || true
+  sleep 1
+  # belt-and-suspenders: anything still bound to the port gets SIGKILL
+  lsof -ti tcp:8084 2>/dev/null | xargs kill -9 2>/dev/null || true
+  wait 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
 
 for i in $(seq 1 30); do
   curl -s http://localhost:8084 > /dev/null 2>&1 && break
