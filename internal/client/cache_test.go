@@ -71,9 +71,14 @@ func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]
 
 type mockOpenAQClient struct{ mock.Mock }
 
-func (m *mockOpenAQClient) GetLocations(ctx context.Context, lat, lon float64) ([]OpenAQLocation, error) {
-	args := m.Called(ctx, lat, lon)
+func (m *mockOpenAQClient) GetLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
+	args := m.Called(ctx, isoCode)
 	return args.Get(0).([]OpenAQLocation), args.Error(1)
+}
+
+func (m *mockOpenAQClient) GetLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
+	args := m.Called(ctx, locationID)
+	return args.Get(0).([]OpenAQLatestReading), args.Error(1)
 }
 
 type mockCurrencyClient struct{ mock.Mock }
@@ -125,20 +130,20 @@ func TestCachedMeteoClient_GetForecast_CachesByCoordinates(t *testing.T) {
 func TestCachedOpenAQClient_GetLocations_DoesNotCacheErrors(t *testing.T) {
 	cache := newCacheRepoStub()
 	expectedLocations := []OpenAQLocation{
-		{Sensors: []OpenAQSensor{{Parameter: "pm25", LastValue: 10}, {Parameter: "pm10", LastValue: 20}}},
+		{ID: 1, Name: "Station A", Sensors: []OpenAQSensor{{ID: 10, Parameter: OpenAQParameter{ID: 2, Name: "pm25"}}}},
 	}
 
 	next := new(mockOpenAQClient)
-	next.On("GetLocations", mock.Anything, mock.Anything, mock.Anything).
+	next.On("GetLocations", mock.Anything, "NO").
 		Return([]OpenAQLocation(nil), fmt.Errorf("upstream down")).Once()
-	next.On("GetLocations", mock.Anything, mock.Anything, mock.Anything).
+	next.On("GetLocations", mock.Anything, "NO").
 		Return(expectedLocations, nil).Once()
 	client := NewCachedOpenAQClient(next, cache)
 
-	_, err := client.GetLocations(t.Context(), 62, 10)
+	_, err := client.GetLocations(t.Context(), "NO")
 	require.Error(t, err)
 
-	locations, err := client.GetLocations(t.Context(), 62, 10)
+	locations, err := client.GetLocations(t.Context(), "NO")
 	require.NoError(t, err)
 
 	next.AssertNumberOfCalls(t, "GetLocations", 2)

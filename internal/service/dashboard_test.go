@@ -65,9 +65,14 @@ func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]
 
 type mockOpenAQClient struct{ mock.Mock }
 
-func (m *mockOpenAQClient) GetLocations(ctx context.Context, lat, lon float64) ([]client.OpenAQLocation, error) {
-	args := m.Called(ctx, lat, lon)
+func (m *mockOpenAQClient) GetLocations(ctx context.Context, isoCode string) ([]client.OpenAQLocation, error) {
+	args := m.Called(ctx, isoCode)
 	return args.Get(0).([]client.OpenAQLocation), args.Error(1)
+}
+
+func (m *mockOpenAQClient) GetLatest(ctx context.Context, locationID int) ([]client.OpenAQLatestReading, error) {
+	args := m.Called(ctx, locationID)
+	return args.Get(0).([]client.OpenAQLatestReading), args.Error(1)
 }
 
 type mockCurrencyClient struct{ mock.Mock }
@@ -119,11 +124,15 @@ func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {
 	meteoClient.On("GetForecast", mock.Anything, 62.0, 10.0).Return([]float64{1, 3, 5}, []float64{0.2, 0.4, 0.6}, nil)
 
 	openAQClient := new(mockOpenAQClient)
-	openAQClient.On("GetLocations", mock.Anything, 62.0, 10.0).Return([]client.OpenAQLocation{
-		{Sensors: []client.OpenAQSensor{
-			{Parameter: "pm25", LastValue: 12},
-			{Parameter: "pm10", LastValue: 18},
+	openAQClient.On("GetLocations", mock.Anything, "NO").Return([]client.OpenAQLocation{
+		{ID: 100, Sensors: []client.OpenAQSensor{
+			{ID: 10, Parameter: client.OpenAQParameter{ID: 2, Name: "pm25"}},
+			{ID: 11, Parameter: client.OpenAQParameter{ID: 1, Name: "pm10"}},
 		}},
+	}, nil)
+	openAQClient.On("GetLatest", mock.Anything, 100).Return([]client.OpenAQLatestReading{
+		{SensorsID: 10, Value: 12},
+		{SensorsID: 11, Value: 18},
 	}, nil)
 
 	currencyClient := new(mockCurrencyClient)
@@ -137,6 +146,7 @@ func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {
 	countryClient.AssertNumberOfCalls(t, "GetByCodes", 1)
 	meteoClient.AssertNumberOfCalls(t, "GetForecast", 1)
 	openAQClient.AssertNumberOfCalls(t, "GetLocations", 1)
+	openAQClient.AssertNumberOfCalls(t, "GetLatest", 1)
 	currencyClient.AssertNumberOfCalls(t, "GetRates", 1)
 
 	require.NotNil(t, dashboard.Features.Capital)

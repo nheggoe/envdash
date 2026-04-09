@@ -121,7 +121,7 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 	// fetch weather, AQ, and currency concurrently (all depend on lat/lon from the country fetch above)
 	g, gCtx := errgroup.WithContext(ctx)
 	g.Go(func() error { s.populateWeather(gCtx, &dashboard, reg, lat, lon); return nil })
-	g.Go(func() error { s.populateAirQuality(gCtx, &dashboard, reg, lat, lon); return nil })
+	g.Go(func() error { s.populateAirQuality(gCtx, &dashboard, reg); return nil })
 	g.Go(func() error { s.populateCurrency(gCtx, &dashboard, reg, country); return nil })
 	_ = g.Wait()
 
@@ -191,28 +191,48 @@ func (s *dashboardService) populateAirQuality(
 	ctx context.Context,
 	d *model.Dashboard,
 	reg model.Registration,
-	lat, lon float64,
 ) {
 	if !reg.Features.AirQuality {
 		return
 	}
 
-	locations, err := s.openAQClient.GetLocations(ctx, lat, lon)
+	locations, err := s.openAQClient.GetLocations(ctx, reg.IsoCode)
 	if err != nil {
 		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
 		return
 	}
 
-	var pm25Vals, pm10Vals []float64
-	for _, loc := range locations {
-		for _, sensor := range loc.Sensors {
-			switch sensor.Parameter {
-			case string(model.FieldPm25):
-				pm25Vals = append(pm25Vals, sensor.LastValue)
-			case string(model.FieldPm10):
-				pm10Vals = append(pm10Vals, sensor.LastValue)
+	type aqResult struct {
+		pm25 []float64
+		pm10 []float64
+	}
+
+	results := make([]aqResult, len(locations))
+	g, gCtx := errgroup.WithContext(ctx)
+	for i, loc := range locations {
+		sensorMap := buildSensorMap(loc.Sensors)
+		g.Go(func() error {
+			readings, err := s.openAQClient.GetLatest(gCtx, loc.ID)
+			if err != nil {
+				return nil
 			}
-		}
+			for _, r := range readings {
+				switch sensorMap[r.SensorsID] {
+				case string(model.FieldPm25):
+					results[i].pm25 = append(results[i].pm25, r.Value)
+				case string(model.FieldPm10):
+					results[i].pm10 = append(results[i].pm10, r.Value)
+				}
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	var pm25Vals, pm10Vals []float64
+	for _, r := range results {
+		pm25Vals = append(pm25Vals, r.pm25...)
+		pm10Vals = append(pm10Vals, r.pm10...)
 	}
 
 	pm25 := mean(pm25Vals)
@@ -228,6 +248,15 @@ func (s *dashboardService) populateAirQuality(
 		PM10:  pm10,
 		Level: level,
 	}
+}
+
+// buildSensorMap creates a mapping from sensor ID to parameter name.
+func buildSensorMap(sensors []client.OpenAQSensor) map[int]string {
+	m := make(map[int]string, len(sensors))
+	for _, s := range sensors {
+		m[s.ID] = s.Parameter.Name
+	}
+	return m
 }
 
 // populateCurrency converts base currency to requested targets.

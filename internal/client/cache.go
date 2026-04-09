@@ -129,17 +129,20 @@ func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenA
 	return &CachedOpenAQClient{next: next, cache: cache}
 }
 
-func (c *CachedOpenAQClient) GetLocations(ctx context.Context, lat, lon float64) ([]OpenAQLocation, error) {
-	key := fmt.Sprintf("aq:%s:%s", formatCoordinate(lat), formatCoordinate(lon))
+func (c *CachedOpenAQClient) GetLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
+	key := "aq:locations:" + strings.ToUpper(strings.TrimSpace(isoCode))
 
-	locations, err := doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) ([]OpenAQLocation, error) {
-		return c.next.GetLocations(ctx, lat, lon)
+	return doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) ([]OpenAQLocation, error) {
+		return c.next.GetLocations(ctx, isoCode)
 	})
-	if err != nil {
-		return nil, err
-	}
+}
 
-	return locations, nil
+func (c *CachedOpenAQClient) GetLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
+	key := fmt.Sprintf("aq:latest:%d", locationID)
+
+	return doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) ([]OpenAQLatestReading, error) {
+		return c.next.GetLatest(ctx, locationID)
+	})
 }
 
 // ==================== Currency ====================
