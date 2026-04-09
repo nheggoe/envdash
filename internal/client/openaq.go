@@ -8,15 +8,11 @@ import (
 	"net/http"
 )
 
-var (
-	ErrOpenAQRequestFailed = fmt.Errorf("openaq request failed")
-	ErrOpenAQBadStatus     = fmt.Errorf("openaq bad status")
-	ErrOpenAQDecodeFailed  = fmt.Errorf("openaq decode failed")
-)
+var ErrOpenAQAPI = fmt.Errorf("openaq API error")
 
 // OpenAQClient Interface
 type OpenAQClient interface {
-	GetAirQuality(ctx context.Context, lat, lon float64) (float64, float64, error)
+	GetLocations(ctx context.Context, lat, lon float64) ([]OpenAQLocation, error)
 }
 
 // OpenAQClientImpl Implementation
@@ -32,77 +28,46 @@ func NewOpenAQClient(baseURL, apiKey string) *OpenAQClientImpl {
 	}
 }
 
-// API Response Struct
-type openAQResponse struct {
-	Results []struct {
-		Sensors []struct {
-			Parameter string  `json:"parameter"`
-			LastValue float64 `json:"lastValue"`
-		} `json:"sensors"`
-	} `json:"results"`
+type OpenAQSensor struct {
+	Parameter string  `json:"parameter"`
+	LastValue float64 `json:"lastValue"`
 }
 
-// GetAirQuality Main Function
-func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, lat, lon float64) (float64, float64, error) {
+type OpenAQLocation struct {
+	Sensors []OpenAQSensor `json:"sensors"`
+}
+
+type openAQResponse struct {
+	Results []OpenAQLocation `json:"results"`
+}
+
+// GetLocations returns nearby monitoring locations with their sensor readings.
+func (c *OpenAQClientImpl) GetLocations(ctx context.Context, lat, lon float64) ([]OpenAQLocation, error) {
 	path := fmt.Sprintf(
-		"/locations?coordinates=%f,%f&radius=50000",
+		"/v3/locations?coordinates=%f,%f&radius=25000",
 		lat, lon,
 	)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return -1, -1, fmt.Errorf("%w: %w", ErrOpenAQRequestFailed, err)
+		return nil, fmt.Errorf("openaq request failed: %w", err)
 	}
-
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return -1, -1, fmt.Errorf("%w: status %d", ErrOpenAQBadStatus, res.StatusCode)
+		return nil, fmt.Errorf("%w: status %d", ErrOpenAQAPI, res.StatusCode)
 	}
 
 	var data openAQResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return -1, -1, fmt.Errorf("%w: %w", ErrOpenAQDecodeFailed, err)
+		return nil, fmt.Errorf("decode openaq response: %w", err)
 	}
 
-	var pm25Vals []float64
-	var pm10Vals []float64
-
-	for _, loc := range data.Results {
-		for _, sensor := range loc.Sensors {
-			switch sensor.Parameter {
-			case "pm25":
-				pm25Vals = append(pm25Vals, sensor.LastValue)
-			case "pm10":
-				pm10Vals = append(pm10Vals, sensor.LastValue)
-			}
-		}
-	}
-
-	// No stations found → required by assignment
-	if len(pm25Vals) == 0 && len(pm10Vals) == 0 {
-		return -1, -1, nil
-	}
-
-	return mean(pm25Vals), mean(pm10Vals), nil
-}
-
-// Helper
-func mean(values []float64) float64 {
-	if len(values) == 0 {
-		return -1
-	}
-
-	var sum float64
-	for _, v := range values {
-		sum += v
-	}
-
-	return sum / float64(len(values))
+	return data.Results, nil
 }
 
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/locations?limit=1")
+	code, err := c.Probe(ctx, "/v3/locations?limit=1")
 	if err != nil {
 		slog.Error("openaq probe failed", "error", err)
 		return http.StatusServiceUnavailable

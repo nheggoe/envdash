@@ -30,6 +30,11 @@ env = { _.file = ".env" }
 description = "run all unit tests"
 run = 'go test ./...'
 
+[tasks."test:update"]
+env = { _.file = ".env" }
+description = "refresh client test fixtures from live APIs"
+run = 'go test ./internal/client/... -update'
+
 [tasks."test:integration"]
 env = { FIRESTORE_EMULATOR_HOST = "localhost:8084" }
 description = "run integration tests against the Firestore emulator"

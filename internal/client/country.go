@@ -36,7 +36,7 @@ func NewCountriesClient(baseURL string) *CountryClientImpl {
 }
 
 func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.Country, error) {
-	path := fmt.Sprintf("/name/%s", name)
+	path := fmt.Sprintf("/v3.1/name/%s", name)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
@@ -59,7 +59,7 @@ func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.C
 }
 
 func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
-	path := fmt.Sprintf("/alpha?codes=%s", strings.Join(codes, ","))
+	path := fmt.Sprintf("/v3.1/alpha?codes=%s", strings.Join(codes, ","))
 	slog.Debug("generated path", "path", path)
 
 	res, err := c.Get(ctx, path)
@@ -83,7 +83,7 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 }
 
 func (c *CountryClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/alpha/no?fields=name&limit=1")
+	code, err := c.Probe(ctx, "/v3.1/alpha/no?fields=name&limit=1")
 	if err != nil {
 		slog.Error("countries probe failed", "error", err)
 		return http.StatusServiceUnavailable

@@ -45,7 +45,7 @@ type meteoResponse struct {
 
 func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error) {
 	path := fmt.Sprintf(
-		"/forecast?latitude=%f&longitude=%f&hourly=temperature_2m,precipitation",
+		"/v1/forecast?latitude=%f&longitude=%f&hourly=temperature_2m,precipitation",
 		lat, lon,
 	)
 
@@ -68,7 +68,7 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 }
 
 func (c *MeteoClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
+	code, err := c.Probe(ctx, "/v1/forecast?latitude=0&longitude=0&hourly=temperature_2m")
 	if err != nil {
 		slog.Error("meteo probe failed", "error", err)
 		return http.StatusServiceUnavailable

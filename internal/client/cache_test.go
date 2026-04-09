@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,63 +50,37 @@ func (c *cacheRepoStub) GetCache(_ context.Context, key string) ([]byte, bool, e
 	return append([]byte(nil), item.data...), true, nil
 }
 
-type cachedCountryClientStub struct {
-	country   model.Country
-	codeCalls int
-	nameCalls int
+type mockCountryClient struct{ mock.Mock }
+
+func (m *mockCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
+	args := m.Called(ctx, codes)
+	return args.Get(0).([]model.Country), args.Error(1)
 }
 
-func (c *cachedCountryClientStub) GetByCodes(context.Context, ...string) ([]model.Country, error) {
-	c.codeCalls++
-	return []model.Country{c.country}, nil
+func (m *mockCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
+	args := m.Called(ctx, name)
+	return args.Get(0).(model.Country), args.Error(1)
 }
 
-func (c *cachedCountryClientStub) GetByName(context.Context, string) (model.Country, error) {
-	c.nameCalls++
-	return c.country, nil
+type mockMeteoClient struct{ mock.Mock }
+
+func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error) {
+	args := m.Called(ctx, lat, lon)
+	return args.Get(0).([]float64), args.Get(1).([]float64), args.Error(2)
 }
 
-type cachedMeteoClientStub struct {
-	temps []float64
-	precs []float64
-	calls int
+type mockOpenAQClient struct{ mock.Mock }
+
+func (m *mockOpenAQClient) GetLocations(ctx context.Context, lat, lon float64) ([]OpenAQLocation, error) {
+	args := m.Called(ctx, lat, lon)
+	return args.Get(0).([]OpenAQLocation), args.Error(1)
 }
 
-func (c *cachedMeteoClientStub) GetForecast(context.Context, float64, float64) ([]float64, []float64, error) {
-	c.calls++
-	return c.temps, c.precs, nil
-}
+type mockCurrencyClient struct{ mock.Mock }
 
-type airQualityResult struct {
-	pm25 float64
-	pm10 float64
-	err  error
-}
-
-type cachedOpenAQClientStub struct {
-	results []airQualityResult
-	calls   int
-}
-
-func (c *cachedOpenAQClientStub) GetAirQuality(context.Context, float64, float64) (float64, float64, error) {
-	if c.calls >= len(c.results) {
-		return -1, -1, fmt.Errorf("unexpected call %d", c.calls+1)
-	}
-	result := c.results[c.calls]
-	c.calls++
-	return result.pm25, result.pm10, result.err
-}
-
-type cachedCurrencyClientStub struct {
-	response    model.Currency
-	calls       int
-	callTargets [][]string
-}
-
-func (c *cachedCurrencyClientStub) GetRates(_ context.Context, base string) (model.Currency, error) {
-	c.calls++
-	c.callTargets = append(c.callTargets, []string{base})
-	return c.response, nil
+func (m *mockCurrencyClient) GetRates(ctx context.Context, base string) (model.Currency, error) {
+	args := m.Called(ctx, base)
+	return args.Get(0).(model.Currency), args.Error(1)
 }
 
 func TestCachedCountryClient_GetByCode_CachesResponses(t *testing.T) {
@@ -113,7 +88,8 @@ func TestCachedCountryClient_GetByCode_CachesResponses(t *testing.T) {
 	country := model.Country{CCA2: "NO"}
 	country.Name.Common = "Norway"
 
-	next := &cachedCountryClientStub{country: country}
+	next := new(mockCountryClient)
+	next.On("GetByCodes", mock.Anything, mock.Anything).Return([]model.Country{country}, nil)
 	client := NewCachedCountryClient(next, cache)
 
 	first, err := client.GetByCode(t.Context(), "no")
@@ -123,15 +99,15 @@ func TestCachedCountryClient_GetByCode_CachesResponses(t *testing.T) {
 
 	assert.Equal(t, country, first)
 	assert.Equal(t, country, second)
-	assert.Equal(t, 1, next.codeCalls)
+	next.AssertNumberOfCalls(t, "GetByCodes", 1)
 }
 
 func TestCachedMeteoClient_GetForecast_CachesByCoordinates(t *testing.T) {
 	cache := newCacheRepoStub()
-	next := &cachedMeteoClientStub{
-		temps: []float64{1, 2, 3},
-		precs: []float64{0.1, 0.2, 0.3},
-	}
+
+	next := new(mockMeteoClient)
+	next.On("GetForecast", mock.Anything, mock.Anything, mock.Anything).
+		Return([]float64{1, 2, 3}, []float64{0.1, 0.2, 0.3}, nil)
 	client := NewCachedMeteoClient(next, cache)
 
 	temps1, precs1, err := client.GetForecast(t.Context(), 62, 10)
@@ -143,38 +119,38 @@ func TestCachedMeteoClient_GetForecast_CachesByCoordinates(t *testing.T) {
 	assert.Equal(t, []float64{0.1, 0.2, 0.3}, precs1)
 	assert.Equal(t, temps1, temps2)
 	assert.Equal(t, precs1, precs2)
-	assert.Equal(t, 1, next.calls)
+	next.AssertNumberOfCalls(t, "GetForecast", 1)
 }
 
-func TestCachedOpenAQClient_GetAirQuality_DoesNotCacheErrors(t *testing.T) {
+func TestCachedOpenAQClient_GetLocations_DoesNotCacheErrors(t *testing.T) {
 	cache := newCacheRepoStub()
-	next := &cachedOpenAQClientStub{
-		results: []airQualityResult{
-			{err: fmt.Errorf("upstream down")},
-			{pm25: 10, pm10: 20},
-		},
+	expectedLocations := []OpenAQLocation{
+		{Sensors: []OpenAQSensor{{Parameter: "pm25", LastValue: 10}, {Parameter: "pm10", LastValue: 20}}},
 	}
+
+	next := new(mockOpenAQClient)
+	next.On("GetLocations", mock.Anything, mock.Anything, mock.Anything).
+		Return([]OpenAQLocation(nil), fmt.Errorf("upstream down")).Once()
+	next.On("GetLocations", mock.Anything, mock.Anything, mock.Anything).
+		Return(expectedLocations, nil).Once()
 	client := NewCachedOpenAQClient(next, cache)
 
-	_, _, err := client.GetAirQuality(t.Context(), 62, 10)
+	_, err := client.GetLocations(t.Context(), 62, 10)
 	require.Error(t, err)
 
-	pm25, pm10, err := client.GetAirQuality(t.Context(), 62, 10)
+	locations, err := client.GetLocations(t.Context(), 62, 10)
 	require.NoError(t, err)
 
-	assert.Equal(t, 2, next.calls)
-	assert.InDelta(t, 10.0, pm25, 0.001)
-	assert.InDelta(t, 20.0, pm10, 0.001)
+	next.AssertNumberOfCalls(t, "GetLocations", 2)
+	assert.Equal(t, expectedLocations, locations)
 }
 
 func TestCachedCurrencyClient_GetRates_NormalizesBaseForCacheKey(t *testing.T) {
 	cache := newCacheRepoStub()
-	next := &cachedCurrencyClientStub{
-		response: model.Currency{
-			Base:  "NOK",
-			Rates: map[string]float64{"EUR": 0.1, "USD": 0.2},
-		},
-	}
+	response := model.Currency{Rates: map[string]float64{"EUR": 0.1, "USD": 0.2}}
+
+	next := new(mockCurrencyClient)
+	next.On("GetRates", mock.Anything, "NOK").Return(response, nil)
 	client := NewCachedCurrencyClient(next, cache)
 
 	first, err := client.GetRates(t.Context(), "nok")
@@ -183,30 +159,23 @@ func TestCachedCurrencyClient_GetRates_NormalizesBaseForCacheKey(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, first, second)
-	assert.Equal(t, 1, next.calls)
+	next.AssertNumberOfCalls(t, "GetRates", 1)
 }
 
 func TestCachedCurrencyClient_GetRates_SeparatesDifferentBases(t *testing.T) {
 	cache := newCacheRepoStub()
-	next := &cachedCurrencyClientStub{
-		response: model.Currency{
-			Base:  "NOK",
-			Rates: map[string]float64{"EUR": 0.1},
-		},
-	}
+
+	next := new(mockCurrencyClient)
+	next.On("GetRates", mock.Anything, "NOK").Return(model.Currency{Rates: map[string]float64{"EUR": 0.1}}, nil)
+	next.On("GetRates", mock.Anything, "SEK").Return(model.Currency{Rates: map[string]float64{"EUR": 0.09}}, nil)
 	client := NewCachedCurrencyClient(next, cache)
 
 	_, err := client.GetRates(t.Context(), "NOK")
 	require.NoError(t, err)
 
-	next.response = model.Currency{
-		Base:  "SEK",
-		Rates: map[string]float64{"EUR": 0.09},
-	}
-
 	resp, err := client.GetRates(t.Context(), "SEK")
 	require.NoError(t, err)
 
-	assert.Equal(t, 2, next.calls)
+	next.AssertNumberOfCalls(t, "GetRates", 2)
 	assert.Equal(t, map[string]float64{"EUR": 0.09}, resp.Rates)
 }

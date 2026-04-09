@@ -197,14 +197,29 @@ func (s *dashboardService) populateAirQuality(
 		return
 	}
 
-	pm25, pm10, err := s.openAQClient.GetAirQuality(ctx, lat, lon)
+	locations, err := s.openAQClient.GetLocations(ctx, lat, lon)
 	if err != nil {
-		// fallback when API fails
-		pm25, pm10 = -1, -1
+		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
+		return
 	}
 
+	var pm25Vals, pm10Vals []float64
+	for _, loc := range locations {
+		for _, sensor := range loc.Sensors {
+			switch sensor.Parameter {
+			case string(model.FieldPm25):
+				pm25Vals = append(pm25Vals, sensor.LastValue)
+			case string(model.FieldPm10):
+				pm10Vals = append(pm10Vals, sensor.LastValue)
+			}
+		}
+	}
+
+	pm25 := mean(pm25Vals)
+	pm10 := mean(pm10Vals)
+
 	level := "unknown"
-	if pm25 >= 0 {
+	if pm25 > 0 {
 		level = computeAQILevel(pm25)
 	}
 

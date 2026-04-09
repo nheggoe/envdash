@@ -125,30 +125,21 @@ type CachedOpenAQClient struct {
 	group singleflight.Group
 }
 
-type cachedAirQuality struct {
-	PM25 float64 `json:"pm25"`
-	PM10 float64 `json:"pm10"`
-}
-
 func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenAQClient {
 	return &CachedOpenAQClient{next: next, cache: cache}
 }
 
-func (c *CachedOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (float64, float64, error) {
+func (c *CachedOpenAQClient) GetLocations(ctx context.Context, lat, lon float64) ([]OpenAQLocation, error) {
 	key := fmt.Sprintf("aq:%s:%s", formatCoordinate(lat), formatCoordinate(lon))
 
-	aq, err := doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) (cachedAirQuality, error) {
-		pm25, pm10, err := c.next.GetAirQuality(ctx, lat, lon)
-		if err != nil {
-			return cachedAirQuality{}, err
-		}
-		return cachedAirQuality{PM25: pm25, PM10: pm10}, nil
+	locations, err := doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) ([]OpenAQLocation, error) {
+		return c.next.GetLocations(ctx, lat, lon)
 	})
 	if err != nil {
-		return -1, -1, err
+		return nil, err
 	}
 
-	return aq.PM25, aq.PM10, nil
+	return locations, nil
 }
 
 // ==================== Currency ====================

@@ -51,7 +51,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.C
 	}
 
 	base = strings.ToUpper(strings.TrimSpace(base))
-	path := fmt.Sprintf("/%s", base)
+	path := fmt.Sprintf("/currency/%s", base)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
@@ -80,7 +80,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.C
 }
 
 func (c *CurrencyClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/NOK")
+	code, err := c.Probe(ctx, "/currency/NOK")
 	if err != nil {
 		slog.Error("currency probe failed", "error", err)
 		return http.StatusServiceUnavailable

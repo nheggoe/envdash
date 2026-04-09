@@ -9,10 +9,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestHTTPClient_Probe_ReturnsUpstreamStatus(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
+// fixtureServer returns an httptest.Server that serves the given JSON body with 200 OK.
+func fixtureServer(body []byte) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
 	}))
+}
+
+// statusServer returns an httptest.Server that responds with the given status code.
+func statusServer(code int) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(code)
+	}))
+}
+
+func TestHTTPClient_Probe_ReturnsUpstreamStatus(t *testing.T) {
+	server := statusServer(http.StatusServiceUnavailable)
 	defer server.Close()
 
 	client := NewHTTPClient(server.URL, DefaultTimeOut)
