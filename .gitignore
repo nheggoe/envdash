@@ -13,9 +13,6 @@
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
 # Go workspace file
 go.work
 
@@ -35,23 +32,31 @@ out/
  modules.xml
  *.ipr
 
+# vscode
+.vscode/
+
 # Build output
 bin/
 tmp/
 main
 
-# Firebase credentials
-**/service-account-file.json
 
-# Environment variables
-**/.env
+# Secrets
+.env
 http-client.private.env.json
+
+# Firebase credentials
+service-account-file.json
+
+
+# Production
+.deploy-tag
+.env.prod
+compose.prod.yaml
 
 # macOS
 .DS_Store
 .AppleDouble
 .LSOverride
 
-firebase-debug.log
 
-.vscode/
