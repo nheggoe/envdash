@@ -15,6 +15,15 @@ func Logging(next http.Handler) http.Handler {
 			reqID := RequestID(r)
 			rw := &responseWriter{ResponseWriter: w}
 
+			slog.Info(
+				"request received",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"request_id", reqID,
+				"remote_addr", r.RemoteAddr,
+				"user_agent", r.UserAgent(),
+			)
+
 			next.ServeHTTP(rw, r)
 
 			status := rw.status
@@ -25,14 +34,10 @@ func Logging(next http.Handler) http.Handler {
 
 			slog.Info(
 				"request completed",
-				"method", r.Method,
-				"path", r.URL.Path,
+				"request_id", reqID,
 				"status", status,
 				"duration_ms", time.Since(start).Milliseconds(),
 				"bytes", rw.bytes,
-				"request_id", reqID,
-				"remote_addr", r.RemoteAddr,
-				"user_agent", r.UserAgent(),
 			)
 		},
 	)
