@@ -71,14 +71,9 @@ func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]
 
 type mockOpenAQClient struct{ mock.Mock }
 
-func (m *mockOpenAQClient) GetLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
+func (m *mockOpenAQClient) GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error) {
 	args := m.Called(ctx, isoCode)
-	return args.Get(0).([]OpenAQLocation), args.Error(1)
-}
-
-func (m *mockOpenAQClient) GetLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
-	args := m.Called(ctx, locationID)
-	return args.Get(0).([]OpenAQLatestReading), args.Error(1)
+	return args.Get(0).(OpenAQAirQuality), args.Error(1)
 }
 
 type mockCurrencyClient struct{ mock.Mock }
@@ -127,27 +122,27 @@ func TestCachedMeteoClient_GetForecast_CachesByCoordinates(t *testing.T) {
 	next.AssertNumberOfCalls(t, "GetForecast", 1)
 }
 
-func TestCachedOpenAQClient_GetLocations_DoesNotCacheErrors(t *testing.T) {
+func TestCachedOpenAQClient_GetAirQuality_DoesNotCacheErrors(t *testing.T) {
 	cache := newCacheRepoStub()
-	expectedLocations := []OpenAQLocation{
-		{ID: 1, Name: "Station A", Sensors: []OpenAQSensor{{ID: 10, Parameter: OpenAQParameter{ID: 2, Name: "pm25"}}}},
+	expected := OpenAQAirQuality{
+		Readings: []OpenAQReading{{Parameter: "pm25", Value: 10}, {Parameter: "pm10", Value: 20}},
 	}
 
 	next := new(mockOpenAQClient)
-	next.On("GetLocations", mock.Anything, "NO").
-		Return([]OpenAQLocation(nil), fmt.Errorf("upstream down")).Once()
-	next.On("GetLocations", mock.Anything, "NO").
-		Return(expectedLocations, nil).Once()
+	next.On("GetAirQuality", mock.Anything, "NO").
+		Return(OpenAQAirQuality{}, fmt.Errorf("upstream down")).Once()
+	next.On("GetAirQuality", mock.Anything, "NO").
+		Return(expected, nil).Once()
 	client := NewCachedOpenAQClient(next, cache)
 
-	_, err := client.GetLocations(t.Context(), "NO")
+	_, err := client.GetAirQuality(t.Context(), "NO")
 	require.Error(t, err)
 
-	locations, err := client.GetLocations(t.Context(), "NO")
+	result, err := client.GetAirQuality(t.Context(), "NO")
 	require.NoError(t, err)
 
-	next.AssertNumberOfCalls(t, "GetLocations", 2)
-	assert.Equal(t, expectedLocations, locations)
+	next.AssertNumberOfCalls(t, "GetAirQuality", 2)
+	assert.Equal(t, expected, result)
 }
 
 func TestCachedCurrencyClient_GetRates_NormalizesBaseForCacheKey(t *testing.T) {

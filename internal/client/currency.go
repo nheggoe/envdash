@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"golang.org/x/sync/errgroup"
 )
 
 var (
@@ -31,12 +33,16 @@ type CurrencyClientImpl struct {
 }
 
 func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...string) error {
+	g, gCtx := errgroup.WithContext(ctx)
 	for _, code := range currencyCodes {
-		if _, err := c.GetRates(ctx, code); err != nil {
-			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
-		}
+		g.Go(func() error {
+			if _, err := c.GetRates(gCtx, code); err != nil {
+				return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
+			}
+			return nil
+		})
 	}
-	return nil
+	return g.Wait()
 }
 
 // NewCurrencyClient creates a new currency API client.

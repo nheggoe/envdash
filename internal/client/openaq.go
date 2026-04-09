@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"golang.org/x/sync/errgroup"
 )
 
 var ErrOpenAQAPI = fmt.Errorf("openaq API error")
 
 type OpenAQClient interface {
-	GetLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error)
-	GetLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error)
+	GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error)
 }
 
 type OpenAQClientImpl struct {
@@ -49,6 +50,18 @@ type OpenAQLatestReading struct {
 	Value     float64 `json:"value"`
 }
 
+// OpenAQAirQuality holds the aggregated sensor readings for a country.
+// Computed by the client from locations + latest; cached as a single entry.
+type OpenAQAirQuality struct {
+	Readings []OpenAQReading `json:"readings"`
+}
+
+// OpenAQReading pairs a parameter name (e.g. "pm25") with its value.
+type OpenAQReading struct {
+	Parameter string  `json:"parameter"`
+	Value     float64 `json:"value"`
+}
+
 type openAQLocationsResponse struct {
 	Results []OpenAQLocation `json:"results"`
 }
@@ -57,7 +70,50 @@ type openAQLatestResponse struct {
 	Results []OpenAQLatestReading `json:"results"`
 }
 
-func (c *OpenAQClientImpl) GetLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
+// GetAirQuality fetches locations for a country, then latest readings for
+// each location concurrently, and returns all readings with parameter names.
+func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error) {
+	locations, err := c.getLocations(ctx, isoCode)
+	if err != nil {
+		return OpenAQAirQuality{}, err
+	}
+
+	type locResult struct {
+		readings []OpenAQReading
+	}
+
+	results := make([]locResult, len(locations))
+	g, gCtx := errgroup.WithContext(ctx)
+
+	for i, loc := range locations {
+		sensorMap := buildSensorMap(loc.Sensors)
+		g.Go(func() error {
+			latest, err := c.getLatest(gCtx, loc.ID)
+			if err != nil {
+				return nil
+			}
+			for _, r := range latest {
+				if name, ok := sensorMap[r.SensorsID]; ok {
+					results[i].readings = append(results[i].readings, OpenAQReading{
+						Parameter: name,
+						Value:     r.Value,
+					})
+				}
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	var all []OpenAQReading
+	for _, r := range results {
+		all = append(all, r.readings...)
+	}
+
+	return OpenAQAirQuality{Readings: all}, nil
+}
+
+func (c *OpenAQClientImpl) getLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
 	path := fmt.Sprintf("/v3/locations?iso=%s&limit=10", isoCode)
 
 	res, err := c.Get(ctx, path)
@@ -78,7 +134,7 @@ func (c *OpenAQClientImpl) GetLocations(ctx context.Context, isoCode string) ([]
 	return data.Results, nil
 }
 
-func (c *OpenAQClientImpl) GetLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
+func (c *OpenAQClientImpl) getLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
 	path := fmt.Sprintf("/v3/locations/%d/latest", locationID)
 
 	res, err := c.Get(ctx, path)
@@ -97,6 +153,14 @@ func (c *OpenAQClientImpl) GetLatest(ctx context.Context, locationID int) ([]Ope
 	}
 
 	return data.Results, nil
+}
+
+func buildSensorMap(sensors []OpenAQSensor) map[int]string {
+	m := make(map[int]string, len(sensors))
+	for _, s := range sensors {
+		m[s.ID] = s.Parameter.Name
+	}
+	return m
 }
 
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {

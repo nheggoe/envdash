@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -129,19 +130,11 @@ func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenA
 	return &CachedOpenAQClient{next: next, cache: cache}
 }
 
-func (c *CachedOpenAQClient) GetLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
-	key := "aq:locations:" + strings.ToUpper(strings.TrimSpace(isoCode))
+func (c *CachedOpenAQClient) GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error) {
+	key := "aq:" + strings.ToUpper(strings.TrimSpace(isoCode))
 
-	return doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) ([]OpenAQLocation, error) {
-		return c.next.GetLocations(ctx, isoCode)
-	})
-}
-
-func (c *CachedOpenAQClient) GetLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
-	key := fmt.Sprintf("aq:latest:%d", locationID)
-
-	return doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) ([]OpenAQLatestReading, error) {
-		return c.next.GetLatest(ctx, locationID)
+	return doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) (OpenAQAirQuality, error) {
+		return c.next.GetAirQuality(ctx, isoCode)
 	})
 }
 
@@ -154,12 +147,16 @@ type CachedCurrencyClient struct {
 }
 
 func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...string) error {
+	g, gCtx := errgroup.WithContext(ctx)
 	for _, code := range currencyCodes {
-		if _, err := c.GetRates(ctx, code); err != nil {
-			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
-		}
+		g.Go(func() error {
+			if _, err := c.GetRates(gCtx, code); err != nil {
+				return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
+			}
+			return nil
+		})
 	}
-	return nil
+	return g.Wait()
 }
 
 func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
