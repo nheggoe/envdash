@@ -1,0 +1,10 @@
+services:
+  server:
+    build: .
+    ports:
+      - "${PORT:-8080}:${PORT:-8080}"
+    env_file:
+      - .env
+    volumes:
+      - ./${GOOGLE_APPLICATION_CREDENTIALS:-service-account-file.json}:/app/${GOOGLE_APPLICATION_CREDENTIALS:-service-account-file.json}
+    restart: unless-stopped
