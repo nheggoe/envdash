@@ -8,49 +8,51 @@ import (
 // Source of truth. Update `.env.example` accordingly
 const (
 	// Server
-	port        envVar = "PORT"
-	logLevel    envVar = "LOG_LEVEL"
-	prettyPrint envVar = "PRETTY_PRINT"
+	Port        EnvVar = "PORT"
+	LogLevel    EnvVar = "LOG_LEVEL"
+	PrettyPrint EnvVar = "PRETTY_PRINT"
 
 	// Router
-	prefix  envVar = "PREFIX"
-	baseURL envVar = "BASE_URL"
+	Prefix  EnvVar = "PREFIX"
+	BaseURL EnvVar = "BASE_URL"
 
 	// Client
-	countryApiUrl   envVar = "COUNTRIES_API_URL"
-	currencyApiUrl  envVar = "CURRENCY_API_URL"
-	nominatimApiUrl envVar = "NOMINATIM_API_URL"
-	openaqApiUrl    envVar = "OPENAQ_API_URL"
-	openaqApiKey    envVar = "OPENAQ_API_KEY" //nolint:gosec // variable name, not a credential
-	openMeteoApiUrl envVar = "OPEN_METEO_API_URL"
+	CountryAPIURL   EnvVar = "COUNTRIES_API_URL"
+	CurrencyAPIURL  EnvVar = "CURRENCY_API_URL"
+	NominatimAPIURL EnvVar = "NOMINATIM_API_URL"
+	OpenAQAPIURL    EnvVar = "OPENAQ_API_URL"
+	OpenAQAPIKey    EnvVar = "OPENAQ_API_KEY" //nolint:gosec // variable name, not a credential
+	OpenMeteoAPIURL EnvVar = "OPEN_METEO_API_URL"
 
 	// DB
-	firebaseProjectID            envVar = "FIREBASE_PROJECT_ID"
-	googleApplicationCredentials envVar = "GOOGLE_APPLICATION_CREDENTIALS" //nolint:gosec // variable name, not a credential
+	FirebaseProjectID            EnvVar = "FIREBASE_PROJECT_ID"
+	GoogleApplicationCredentials EnvVar = "GOOGLE_APPLICATION_CREDENTIALS" //nolint:gosec // variable name, not a credential
 
 	// Jobs
-	cachePurgeInterval envVar = "CACHE_PURGE_INTERVAL"
+	CachePurgeInterval EnvVar = "CACHE_PURGE_INTERVAL"
 )
 
-type envVar string
+// EnvVar represents an environment variable name.
+type EnvVar string
 
-func (env envVar) get() string {
+// Get returns the current value of the environment variable.
+func (env EnvVar) Get() string {
 	return os.Getenv(string(env))
 }
 
-func (env envVar) set(val string) {
+func (env EnvVar) Set(val string) {
 	if err := os.Setenv(string(env), val); err != nil {
 		log.Fatalf("failed to set the %s=%q", env, val)
 	}
 }
 
-// lookupOrDefault checks if an environmental variable is already set, otherwise
+// LookupOrDefault checks if an environmental variable is already Set, otherwise
 // it will return the default value. It differs from getOrDefault, where this
 // allows for empty strings.
-func (env envVar) lookupOrDefault(defVal string) string {
+func (env EnvVar) LookupOrDefault(defVal string) string {
 	if val, ok := os.LookupEnv(string(env)); ok {
 		return val
 	}
-	env.set(defVal)
+	env.Set(defVal)
 	return defVal
 }
