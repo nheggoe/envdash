@@ -289,11 +289,41 @@ func (svc *RegistrationImpl) normalizeCountry(ctx context.Context, country, isoC
 	return resolved.Name.Common, resolved.CCA2, nil
 }
 
+func invalidISOCodeError(code string) *ErrFailedRegistration {
+	return &ErrFailedRegistration{reason: fmt.Sprintf("isoCode %q is invalid", strings.TrimSpace(code))}
+}
+
+func invalidCountryError(name string) *ErrFailedRegistration {
+	return &ErrFailedRegistration{reason: fmt.Sprintf("country %q is invalid", strings.TrimSpace(name))}
+}
+
+func normalizeISOCode(code string) (string, error) {
+	trimmed := strings.TrimSpace(code)
+	normalized := strings.ToUpper(trimmed)
+	if len(normalized) != 2 {
+		return "", invalidISOCodeError(trimmed)
+	}
+	for _, r := range normalized {
+		if r < 'A' || r > 'Z' {
+			return "", invalidISOCodeError(trimmed)
+		}
+	}
+	return normalized, nil
+}
+
 func (svc *RegistrationImpl) resolveByCode(ctx context.Context, code string) (model.Country, error) {
-	c, err := svc.countryResolver.GetByCode(ctx, code)
+	normalized, err := normalizeISOCode(code)
 	if err != nil {
-		if lookupErr, ok := errors.AsType[*client.ErrCountryLookup](err); ok {
-			return model.Country{}, &ErrFailedRegistration{reason: lookupErr.Error()}
+		return model.Country{}, err
+	}
+
+	c, err := svc.countryResolver.GetByCode(ctx, normalized)
+	if err != nil {
+		if errors.Is(err, client.ErrCountryNotFound) {
+			return model.Country{}, invalidISOCodeError(normalized)
+		}
+		if apiErr, ok := errors.AsType[*client.APIError](err); ok {
+			return model.Country{}, &ErrFailedRegistration{reason: apiErr.Error()}
 		}
 		return model.Country{}, err
 	}
@@ -303,8 +333,11 @@ func (svc *RegistrationImpl) resolveByCode(ctx context.Context, code string) (mo
 func (svc *RegistrationImpl) resolveByName(ctx context.Context, name string) (model.Country, error) {
 	c, err := svc.countryResolver.GetByName(ctx, name)
 	if err != nil {
-		if lookupErr, ok := errors.AsType[*client.ErrCountryLookup](err); ok {
-			return model.Country{}, &ErrFailedRegistration{reason: lookupErr.Error()}
+		if errors.Is(err, client.ErrCountryNotFound) {
+			return model.Country{}, invalidCountryError(name)
+		}
+		if apiErr, ok := errors.AsType[*client.APIError](err); ok {
+			return model.Country{}, &ErrFailedRegistration{reason: apiErr.Error()}
 		}
 		return model.Country{}, err
 	}

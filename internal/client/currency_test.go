@@ -2,6 +2,7 @@ package client
 
 import (
 	"envdash/internal/config"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -27,7 +28,10 @@ func TestCurrencyClientImpl_GetRates_EmptyBase(t *testing.T) {
 	client := NewCurrencyClient("http://unused")
 	_, err := client.GetRates(t.Context(), "")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrInvalidCurrency)
+
+	_, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.ErrorIs(t, err, ErrCurrencyEmptyBase)
 }
 
 func TestCurrencyClientImpl_GetRates_BadStatus(t *testing.T) {
@@ -37,7 +41,10 @@ func TestCurrencyClientImpl_GetRates_BadStatus(t *testing.T) {
 	client := NewCurrencyClient(server.URL)
 	_, err := client.GetRates(t.Context(), "INVALID")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrInvalidCurrency)
+
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusNotFound, apiErr.StatusCode)
 }
 
 func TestCurrencyClientImpl_GetRates_EmptyRates(t *testing.T) {
@@ -47,7 +54,10 @@ func TestCurrencyClientImpl_GetRates_EmptyRates(t *testing.T) {
 	client := NewCurrencyClient(server.URL)
 	_, err := client.GetRates(t.Context(), "NOK")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrEmptyRates)
+
+	_, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.ErrorIs(t, err, ErrCurrencyEmptyRates)
 }
 
 func TestCurrencyClientImpl_Validate(t *testing.T) {

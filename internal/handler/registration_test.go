@@ -15,6 +15,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ==================== stub ====================
@@ -120,7 +123,7 @@ func (r *stubCountryResolver) GetByCode(_ context.Context, code string) (model.C
 	}
 	c, ok := countries[code]
 	if !ok {
-		return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", code))
+		return model.Country{}, &client.APIError{Service: "country", Err: fmt.Errorf("%w: %q", client.ErrCountryNotFound, code)}
 	}
 	return c, nil
 }
@@ -136,7 +139,7 @@ func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.C
 	}
 	c, ok := countries[name]
 	if !ok {
-		return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", name))
+		return model.Country{}, &client.APIError{Service: "country", Err: fmt.Errorf("%w: %q", client.ErrCountryNotFound, name)}
 	}
 	return c, nil
 }
@@ -257,6 +260,25 @@ func TestRegistrationHandler_Register(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRegistrationHandler_Register_InvalidISOCodeMessage(t *testing.T) {
+	handler := setupRegistrationHandler(t)
+
+	rec := doRequestWithContentType(
+		t,
+		handler,
+		http.MethodPost,
+		"/registrations/",
+		`{"isoCode":"j","features":{"temperature":true,"airQuality":true,"targetCurrencies":["EUR","USD","SEK","CNY"]}}`,
+		"application/json",
+	)
+
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	var apiErr response.APIError
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&apiErr))
+	assert.Equal(t, `isoCode "j" is invalid`, apiErr.Message)
 }
 
 func TestRegistrationHandler_GetByID(t *testing.T) {

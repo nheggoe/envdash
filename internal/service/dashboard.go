@@ -5,6 +5,7 @@ import (
 	"envdash/internal/util"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -170,6 +171,7 @@ func (s *dashboardService) populateWeather(
 
 	temps, precs, err := s.meteoClient.GetForecast(ctx, lat, lon)
 	if err != nil {
+		slog.Error("weather fetch failed", "lat", lat, "lon", lon, "error", err)
 		return
 	}
 
@@ -194,18 +196,26 @@ func (s *dashboardService) populateAirQuality(
 
 	aq, err := s.openAQClient.GetAirQuality(ctx, reg.IsoCode)
 	if err != nil {
+		slog.Error("air quality fetch failed", "isoCode", reg.IsoCode, "error", err)
 		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
 		return
 	}
 
 	var pm25Vals, pm10Vals []float64
 	for _, r := range aq.Readings {
+		if r.Value < 0 {
+			continue
+		}
 		switch r.Parameter {
 		case string(model.FieldPm25):
 			pm25Vals = append(pm25Vals, r.Value)
 		case string(model.FieldPm10):
 			pm10Vals = append(pm10Vals, r.Value)
 		}
+	}
+	if len(pm25Vals) == 0 && len(pm10Vals) == 0 {
+		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
+		return
 	}
 
 	pm25 := mean(pm25Vals)
@@ -242,6 +252,7 @@ func (s *dashboardService) populateCurrency(
 
 	resp, err := s.currencyClient.GetRates(ctx, base)
 	if err != nil {
+		slog.Error("currency fetch failed", "base", base, "error", err)
 		return
 	}
 

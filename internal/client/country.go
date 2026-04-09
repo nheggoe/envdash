@@ -4,23 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"envdash/internal/model"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 )
 
-type ErrCountryLookup struct {
-	reason string
-}
-
-func NewErrCountryLookup(reason string) *ErrCountryLookup {
-	return &ErrCountryLookup{reason: reason}
-}
-
-func (err *ErrCountryLookup) Error() string {
-	return err.reason
-}
+var ErrCountryNotFound = errors.New("country not found")
 
 type CountryClient interface {
 	GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error)
@@ -40,20 +31,23 @@ func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.C
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return model.Country{}, fmt.Errorf("countries request failed: %w", err)
+		return model.Country{}, &APIError{Service: "country", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return model.Country{}, &ErrCountryLookup{reason: fmt.Sprintf("invalid country: %q", name)}
+		if res.StatusCode == http.StatusNotFound {
+			return model.Country{}, &APIError{Service: "country", StatusCode: res.StatusCode, Err: fmt.Errorf("%w: %q", ErrCountryNotFound, name)}
+		}
+		return model.Country{}, newHTTPStatusError("country", res)
 	}
 
 	var countries []model.Country
 	if err := json.NewDecoder(res.Body).Decode(&countries); err != nil {
-		return model.Country{}, fmt.Errorf("decode countries: %w", err)
+		return model.Country{}, &APIError{Service: "country", Err: err}
 	}
 	if len(countries) == 0 {
-		return model.Country{}, &ErrCountryLookup{reason: fmt.Sprintf("invalid country: %q", name)}
+		return model.Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, name)}
 	}
 	return countries[0], nil
 }
@@ -64,20 +58,23 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("countries request failed: %w", err)
+		return nil, &APIError{Service: "country", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, &ErrCountryLookup{reason: fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", strings.Join(codes, ","))}
+		if res.StatusCode == http.StatusNotFound {
+			return nil, &APIError{Service: "country", StatusCode: res.StatusCode, Err: fmt.Errorf("%w: %q", ErrCountryNotFound, strings.Join(codes, ","))}
+		}
+		return nil, newHTTPStatusError("country", res)
 	}
 
 	var countries []model.Country
 	if err := json.NewDecoder(res.Body).Decode(&countries); err != nil {
-		return nil, fmt.Errorf("decode countries: %w", err)
+		return nil, &APIError{Service: "country", Err: err}
 	}
 	if len(countries) == 0 {
-		return nil, &ErrCountryLookup{reason: fmt.Sprintf("no countries found for codes: %q", strings.Join(codes, ","))}
+		return nil, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, strings.Join(codes, ","))}
 	}
 	return countries, nil
 }

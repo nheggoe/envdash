@@ -2,6 +2,7 @@ package client
 
 import (
 	"envdash/internal/config"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -32,7 +33,10 @@ func TestMeteoClientImpl_GetForecast_BadStatus(t *testing.T) {
 	client := NewMeteoClient(server.URL)
 	_, _, err := client.GetForecast(t.Context(), 62.0, 10.0)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrMeteoAPI)
+
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 }
 
 func TestMeteoClientImpl_GetForecast_MalformedJSON(t *testing.T) {

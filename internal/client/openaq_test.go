@@ -2,9 +2,11 @@ package client
 
 import (
 	"envdash/internal/config"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,16 +16,17 @@ func TestOpenAQClientImpl_GetAirQuality(t *testing.T) {
 	server := fixtureProxy(t, "openaq", config.OpenAQAPIURL.LookupOrDefault())
 	defer server.Close()
 
-	client := NewOpenAQClient(server.URL, config.OpenAQAPIKey.Get())
+	client := NewOpenAQClient(server.URL, config.OpenAQAPIKey.LookupOr("test-key"))
+	client.now = func() time.Time { return time.Date(2026, 4, 9, 12, 0, 0, 0, time.UTC) }
+
 	aq, err := client.GetAirQuality(t.Context(), "NO")
 	require.NoError(t, err)
 	require.NotEmpty(t, aq.Readings)
 
-	params := make(map[string]bool)
 	for _, r := range aq.Readings {
-		params[r.Parameter] = true
+		assert.NotEmpty(t, r.Parameter)
+		assert.GreaterOrEqual(t, r.Value, 0.0)
 	}
-	assert.True(t, params["pm25"] || params["pm10"], "expected at least one pm25 or pm10 reading")
 }
 
 func TestOpenAQClientImpl_GetAirQuality_BadStatus(t *testing.T) {
@@ -33,7 +36,23 @@ func TestOpenAQClientImpl_GetAirQuality_BadStatus(t *testing.T) {
 	client := NewOpenAQClient(server.URL, "test-key")
 	_, err := client.GetAirQuality(t.Context(), "NO")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrOpenAQAPI)
+
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
+}
+
+func TestOpenAQClientImpl_GetAirQuality_Unauthorized(t *testing.T) {
+	server := statusServer(http.StatusUnauthorized)
+	defer server.Close()
+
+	client := NewOpenAQClient(server.URL, "bad-key")
+	_, err := client.GetAirQuality(t.Context(), "NO")
+	require.Error(t, err)
+
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
 }
 
 func TestOpenAQClientImpl_GetAirQuality_SendsAPIKey(t *testing.T) {

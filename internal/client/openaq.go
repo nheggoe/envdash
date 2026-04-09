@@ -6,11 +6,20 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 )
 
-var ErrOpenAQAPI = fmt.Errorf("openaq API error")
+const (
+	openAQFreshnessWindow = 24 * time.Hour
+	openAQMaxLocations    = 10
+	openAQLocationsLimit  = 100
+	openAQMaxPages        = 20
+)
 
 type OpenAQClient interface {
 	GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error)
@@ -18,6 +27,7 @@ type OpenAQClient interface {
 
 type OpenAQClientImpl struct {
 	HTTPClient
+	now func() time.Time
 }
 
 func NewOpenAQClient(baseURL, apiKey string) *OpenAQClientImpl {
@@ -25,6 +35,7 @@ func NewOpenAQClient(baseURL, apiKey string) *OpenAQClientImpl {
 		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut,
 			WithHeaders(map[string]string{"X-API-Key": apiKey}),
 		),
+		now: time.Now,
 	}
 }
 
@@ -40,14 +51,21 @@ type OpenAQSensor struct {
 }
 
 type OpenAQLocation struct {
-	ID      int            `json:"id"`
-	Name    string         `json:"name"`
-	Sensors []OpenAQSensor `json:"sensors"`
+	ID           int             `json:"id"`
+	Name         string          `json:"name"`
+	Sensors      []OpenAQSensor  `json:"sensors"`
+	DatetimeLast *openAQDateTime `json:"datetimeLast"`
+}
+
+type openAQDateTime struct {
+	UTC   string `json:"utc"`
+	Local string `json:"local"`
 }
 
 type OpenAQLatestReading struct {
-	SensorsID int     `json:"sensorsId"`
-	Value     float64 `json:"value"`
+	Datetime  openAQDateTime `json:"datetime"`
+	SensorsID int            `json:"sensorsId"`
+	Value     float64        `json:"value"`
 }
 
 // OpenAQAirQuality holds the aggregated sensor readings for a country.
@@ -73,7 +91,8 @@ type openAQLatestResponse struct {
 // GetAirQuality fetches locations for a country, then latest readings for
 // each location concurrently, and returns all readings with parameter names.
 func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error) {
-	locations, err := c.getLocations(ctx, isoCode)
+	cutoff := c.cutoffTime()
+	locations, err := c.getLocations(ctx, isoCode, cutoff)
 	if err != nil {
 		return OpenAQAirQuality{}, err
 	}
@@ -88,11 +107,17 @@ func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (O
 	for i, loc := range locations {
 		sensorMap := buildSensorMap(loc.Sensors)
 		g.Go(func() error {
-			latest, err := c.getLatest(gCtx, loc.ID)
+			latest, err := c.getLatest(gCtx, loc.ID, cutoff)
 			if err != nil {
-				return nil
+				return err
 			}
 			for _, r := range latest {
+				if readingTimeBefore(r, cutoff) {
+					continue
+				}
+				if r.Value < 0 {
+					continue
+				}
 				if name, ok := sensorMap[r.SensorsID]; ok {
 					results[i].readings = append(results[i].readings, OpenAQReading{
 						Parameter: name,
@@ -103,7 +128,9 @@ func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (O
 			return nil
 		})
 	}
-	_ = g.Wait()
+	if err := g.Wait(); err != nil {
+		return OpenAQAirQuality{}, err
+	}
 
 	var all []OpenAQReading
 	for _, r := range results {
@@ -113,46 +140,139 @@ func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (O
 	return OpenAQAirQuality{Readings: all}, nil
 }
 
-func (c *OpenAQClientImpl) getLocations(ctx context.Context, isoCode string) ([]OpenAQLocation, error) {
-	path := fmt.Sprintf("/v3/locations?iso=%s&limit=10", isoCode)
+func (c *OpenAQClientImpl) getLocations(ctx context.Context, isoCode string, cutoff time.Time) ([]OpenAQLocation, error) {
+	recent := make([]OpenAQLocation, 0, openAQMaxLocations)
+	for page := 1; page <= openAQMaxPages && len(recent) < openAQMaxLocations; page++ {
+		locations, err := c.getLocationsPage(ctx, isoCode, page)
+		if err != nil {
+			return nil, err
+		}
+		if len(locations) == 0 {
+			break
+		}
+
+		sortOpenAQLocationsByLatest(locations)
+		for _, loc := range locations {
+			if !locationAtOrAfter(loc, cutoff) {
+				continue
+			}
+			recent = append(recent, loc)
+			if len(recent) == openAQMaxLocations {
+				break
+			}
+		}
+
+		if len(locations) < openAQLocationsLimit {
+			break
+		}
+	}
+
+	sortOpenAQLocationsByLatest(recent)
+	return recent, nil
+}
+
+func (c *OpenAQClientImpl) getLocationsPage(ctx context.Context, isoCode string, page int) ([]OpenAQLocation, error) {
+	path := fmt.Sprintf(
+		"/v3/locations?iso=%s&limit=%d&page=%d",
+		url.QueryEscape(strings.ToUpper(strings.TrimSpace(isoCode))),
+		openAQLocationsLimit,
+		page,
+	)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("openaq locations request failed: %w", err)
+		return nil, &APIError{Service: "openaq", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: status %d", ErrOpenAQAPI, res.StatusCode)
+		return nil, newHTTPStatusError("openaq", res)
 	}
 
 	var data openAQLocationsResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf("decode openaq locations: %w", err)
+		return nil, &APIError{Service: "openaq", Err: err}
 	}
 
 	return data.Results, nil
 }
 
-func (c *OpenAQClientImpl) getLatest(ctx context.Context, locationID int) ([]OpenAQLatestReading, error) {
-	path := fmt.Sprintf("/v3/locations/%d/latest", locationID)
+func (c *OpenAQClientImpl) getLatest(ctx context.Context, locationID int, cutoff time.Time) ([]OpenAQLatestReading, error) {
+	path := fmt.Sprintf(
+		"/v3/locations/%d/latest?datetime_min=%s",
+		locationID,
+		url.QueryEscape(cutoff.Format(time.RFC3339)),
+	)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("openaq latest request failed: %w", err)
+		return nil, &APIError{Service: "openaq", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: status %d", ErrOpenAQAPI, res.StatusCode)
+		return nil, newHTTPStatusError("openaq", res)
 	}
 
 	var data openAQLatestResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf("decode openaq latest: %w", err)
+		return nil, &APIError{Service: "openaq", Err: err}
 	}
 
 	return data.Results, nil
+}
+
+func (c *OpenAQClientImpl) cutoffTime() time.Time {
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
+	return now().UTC().Add(-openAQFreshnessWindow)
+}
+
+func locationTime(loc OpenAQLocation) (time.Time, bool) {
+	if loc.DatetimeLast == nil {
+		return time.Time{}, false
+	}
+	return loc.DatetimeLast.Time()
+}
+
+func readingTimeBefore(reading OpenAQLatestReading, cutoff time.Time) bool {
+	timestamp, ok := reading.Datetime.Time()
+	return ok && timestamp.Before(cutoff)
+}
+
+func locationAtOrAfter(loc OpenAQLocation, cutoff time.Time) bool {
+	timestamp, ok := locationTime(loc)
+	return ok && !timestamp.Before(cutoff)
+}
+
+func (dt openAQDateTime) Time() (time.Time, bool) {
+	if dt.UTC == "" {
+		return time.Time{}, false
+	}
+
+	timestamp, err := time.Parse(time.RFC3339, dt.UTC)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return timestamp, true
+}
+
+func sortOpenAQLocationsByLatest(locations []OpenAQLocation) {
+	sort.SliceStable(locations, func(i, j int) bool {
+		left, leftOK := locationTime(locations[i])
+		right, rightOK := locationTime(locations[j])
+
+		switch {
+		case leftOK && rightOK && !left.Equal(right):
+			return left.After(right)
+		case leftOK != rightOK:
+			return leftOK
+		default:
+			return locations[i].ID < locations[j].ID
+		}
+	})
 }
 
 func buildSensorMap(sensors []OpenAQSensor) map[int]string {

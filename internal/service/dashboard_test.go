@@ -150,3 +150,42 @@ func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {
 	assert.InDelta(t, 18.0, dashboard.Features.AirQuality.PM10, 0.001)
 	assert.Equal(t, map[string]float64{"EUR": 0.10, "USD": 0.11}, dashboard.Features.TargetCurrencies)
 }
+
+func TestDashboardService_GetDashboard_UnknownAirQualityWhenNoUsableReadings(t *testing.T) {
+	reg := model.Registration{
+		ID:      "reg-1",
+		Country: "Norway",
+		IsoCode: "NO",
+		Features: &model.Features{
+			AirQuality: true,
+		},
+	}
+
+	regRepo := new(mockRegistrationRepo)
+	regRepo.On("Get", mock.Anything, "reg-1").Return(reg, nil)
+
+	countryClient := new(mockCountryClient)
+	countryClient.On("GetByCodes", mock.Anything, mock.Anything).Return([]model.Country{{
+		CCA2:   "NO",
+		LatLng: []float64{62.0, 10.0},
+	}}, nil)
+
+	meteoClient := new(mockMeteoClient)
+	openAQClient := new(mockOpenAQClient)
+	openAQClient.On("GetAirQuality", mock.Anything, "NO").Return(client.OpenAQAirQuality{
+		Readings: []client.OpenAQReading{
+			{Parameter: "pm25", Value: -9999},
+		},
+	}, nil)
+
+	currencyClient := new(mockCurrencyClient)
+
+	svc := NewDashboardService(regRepo, countryClient, meteoClient, openAQClient, currencyClient, NoopNotifier())
+
+	dashboard, err := svc.GetDashboard(t.Context(), "reg-1")
+	require.NoError(t, err)
+	require.NotNil(t, dashboard.Features.AirQuality)
+	assert.Equal(t, -1.0, dashboard.Features.AirQuality.PM25)
+	assert.Equal(t, -1.0, dashboard.Features.AirQuality.PM10)
+	assert.Equal(t, "unknown", dashboard.Features.AirQuality.Level)
+}

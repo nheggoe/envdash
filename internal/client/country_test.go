@@ -2,6 +2,7 @@ package client
 
 import (
 	"envdash/internal/config"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -59,8 +60,9 @@ func TestCountryClientImpl_GetByCodes_NotFound(t *testing.T) {
 	_, err := client.GetByCodes(t.Context(), "XX")
 	require.Error(t, err)
 
-	var lookupErr *ErrCountryLookup
-	assert.ErrorAs(t, err, &lookupErr)
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusNotFound, apiErr.StatusCode)
 }
 
 func TestCountryClientImpl_GetByCodes_EmptyResponse(t *testing.T) {
@@ -71,8 +73,9 @@ func TestCountryClientImpl_GetByCodes_EmptyResponse(t *testing.T) {
 	_, err := client.GetByCodes(t.Context(), "XX")
 	require.Error(t, err)
 
-	var lookupErr *ErrCountryLookup
-	assert.ErrorAs(t, err, &lookupErr)
+	_, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.ErrorIs(t, err, ErrCountryNotFound)
 }
 
 func TestCountryClientImpl_Status(t *testing.T) {

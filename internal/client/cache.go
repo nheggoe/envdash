@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -53,7 +52,7 @@ func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (model
 			return model.Country{}, err
 		}
 		if len(countries) == 0 {
-			return model.Country{}, NewErrCountryLookup(fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", code))
+			return model.Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, code)}
 		}
 		return countries[0], nil
 	})
@@ -147,16 +146,7 @@ type CachedCurrencyClient struct {
 }
 
 func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...string) error {
-	g, gCtx := errgroup.WithContext(ctx)
-	for _, code := range currencyCodes {
-		g.Go(func() error {
-			if _, err := c.GetRates(gCtx, code); err != nil {
-				return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
-			}
-			return nil
-		})
-	}
-	return g.Wait()
+	return ValidateCurrencies(ctx, c, currencyCodes...)
 }
 
 func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
@@ -218,12 +208,17 @@ func doCachedJSON[T any](
 
 func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string) (T, bool) {
 	raw, ok, err := cache.GetCache(ctx, key)
-	if err != nil || !ok {
+	if err != nil {
+		slog.Debug("cache get failed", "key", key, "error", err)
+		return zeroValue[T](), false
+	}
+	if !ok {
 		return zeroValue[T](), false
 	}
 
 	var value T
 	if err := json.Unmarshal(raw, &value); err != nil {
+		slog.Warn("cache unmarshal failed", "key", key, "error", err)
 		return zeroValue[T](), false
 	}
 	return value, true
@@ -232,6 +227,7 @@ func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string)
 func setCachedJSON(ctx context.Context, cache repo.CacheRepo, key string, value any, ttl time.Duration) {
 	raw, err := json.Marshal(value)
 	if err != nil {
+		slog.Warn("cache marshal failed", "key", key, "error", err)
 		return
 	}
 	if err := cache.SetCache(ctx, key, raw, ttl); err != nil {

@@ -2,6 +2,7 @@ package client
 
 import (
 	"envdash/internal/config"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -25,6 +26,9 @@ func TestNominatimClientImpl_Search_EmptyQuery(t *testing.T) {
 	client := NewNominatimClient("http://unused")
 	_, _, err := client.Search(t.Context(), "")
 	require.Error(t, err)
+
+	_, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.ErrorIs(t, err, ErrNominatimEmptyQuery)
 }
 
@@ -35,6 +39,9 @@ func TestNominatimClientImpl_Search_NoResults(t *testing.T) {
 	client := NewNominatimClient(server.URL)
 	_, _, err := client.Search(t.Context(), "nonexistent")
 	require.Error(t, err)
+
+	_, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.ErrorIs(t, err, ErrNominatimNoResults)
 }
 
@@ -45,7 +52,10 @@ func TestNominatimClientImpl_Search_BadStatus(t *testing.T) {
 	client := NewNominatimClient(server.URL)
 	_, _, err := client.Search(t.Context(), "Oslo")
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrNominatimBadStatus)
+
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 }
 
 func TestNominatimClientImpl_Status(t *testing.T) {
