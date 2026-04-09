@@ -25,7 +25,7 @@ func (err *errEnvVarRequired) Error() string {
 type Config struct {
 	Server   ServerConfig
 	Router   RouterConfig
-	Service  ServiceConfig
+	Client   ClientConfig
 	Response ResponseConfig
 	Database DatabaseConfig
 	Job      JobConfig
@@ -40,7 +40,7 @@ type ServerConfig struct {
 	LogLevel slog.Level
 }
 
-type ServiceConfig struct {
+type ClientConfig struct {
 	CountryAPIURL   string
 	OpenMeteoAPIURL string
 	OpenAQAPIURL    string
@@ -69,35 +69,35 @@ type JobConfig struct {
 // MustLoad loads the application's configuration and panics
 // if the loading process encounters an error.
 func MustLoad() Config {
-	p := Port.LookupOrDefault("8080")
-	pfx := Prefix.LookupOrDefault("/envdash/v1")
+	p := Port.LookupOrDefault()
+	pfx := Prefix.LookupOrDefault()
 
 	cfg := Config{
 		Server: ServerConfig{
 			Port:     p,
-			LogLevel: parse(LogLevel, "INFO", parseLogLevel),
+			LogLevel: parse(LogLevel, defaults[LogLevel], parseLogLevel),
 		},
 		Router: RouterConfig{
 			Prefix:  pfx,
-			BaseURL: BaseURL.LookupOrDefault("http://localhost:" + p + pfx),
+			BaseURL: BaseURL.LookupOr("http://localhost:" + p),
 		},
 		Response: ResponseConfig{
-			PrettyPrint: isTruthy(PrettyPrint.LookupOrDefault("false")),
+			PrettyPrint: isTruthy(PrettyPrint.LookupOrDefault()),
 		},
-		Service: ServiceConfig{
-			CountryAPIURL:   CountryAPIURL.LookupOrDefault("http://129.241.150.113:8080/v3.1"),
-			CurrencyAPIURL:  CurrencyAPIURL.LookupOrDefault("http://129.241.150.113:9090/currency"),
-			NominatimAPIURL: NominatimAPIURL.LookupOrDefault("https://nominatim.openstreetmap.org"),
-			OpenAQAPIURL:    OpenAQAPIURL.LookupOrDefault("https://api.openaq.org/v3"),
+		Client: ClientConfig{
+			CountryAPIURL:   CountryAPIURL.LookupOrDefault(),
+			CurrencyAPIURL:  CurrencyAPIURL.LookupOrDefault(),
+			NominatimAPIURL: NominatimAPIURL.LookupOrDefault(),
+			OpenAQAPIURL:    OpenAQAPIURL.LookupOrDefault(),
 			OpenAQAPIKey:    OpenAQAPIKey.Get(),
-			OpenMeteoAPIURL: OpenMeteoAPIURL.LookupOrDefault("https://api.open-meteo.com/v1"),
+			OpenMeteoAPIURL: OpenMeteoAPIURL.LookupOrDefault(),
 		},
 		Database: DatabaseConfig{
 			FirebaseProjectID:            FirebaseProjectID.Get(),
-			GoogleApplicationCredentials: GoogleApplicationCredentials.LookupOrDefault("service-account-file.json"),
+			GoogleApplicationCredentials: GoogleApplicationCredentials.LookupOrDefault(),
 		},
 		Job: JobConfig{
-			CachePurgeInterval: parse(CachePurgeInterval, "8h", parseDuration),
+			CachePurgeInterval: parse(CachePurgeInterval, defaults[CachePurgeInterval], parseDuration),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
@@ -107,22 +107,22 @@ func MustLoad() Config {
 }
 
 func validateConfig(cfg Config) error {
-	if cfg.Service.CountryAPIURL == "" {
+	if cfg.Client.CountryAPIURL == "" {
 		return newErrEnvVarRequire(CurrencyAPIURL)
 	}
-	if cfg.Service.OpenMeteoAPIURL == "" {
+	if cfg.Client.OpenMeteoAPIURL == "" {
 		return newErrEnvVarRequire(OpenMeteoAPIURL)
 	}
-	if cfg.Service.OpenAQAPIURL == "" {
+	if cfg.Client.OpenAQAPIURL == "" {
 		return newErrEnvVarRequire(OpenAQAPIURL)
 	}
-	if cfg.Service.NominatimAPIURL == "" {
+	if cfg.Client.NominatimAPIURL == "" {
 		return newErrEnvVarRequire(NominatimAPIURL)
 	}
-	if cfg.Service.CurrencyAPIURL == "" {
+	if cfg.Client.CurrencyAPIURL == "" {
 		return newErrEnvVarRequire(CurrencyAPIURL)
 	}
-	if cfg.Service.OpenAQAPIKey == "" {
+	if cfg.Client.OpenAQAPIKey == "" {
 		return newErrEnvVarRequire(OpenAQAPIKey)
 	}
 	if cfg.Database.FirebaseProjectID == "" {
@@ -153,7 +153,7 @@ func parseDuration(val string) (time.Duration, error) {
 }
 
 func parse[T any](env EnvVar, defaultVal string, f func(string) (T, error)) T {
-	val := env.LookupOrDefault(defaultVal)
+	val := env.LookupOr(defaultVal)
 	res, err := f(val)
 	if err != nil {
 		log.Fatalf("failed to parse %s=%q: %v", env, val, err)

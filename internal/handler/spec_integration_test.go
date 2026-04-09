@@ -505,7 +505,7 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 
 	response.SetPrettyPrint(false)
 
-	services := service.InitServices(config.ServiceConfig{
+	services := service.InitServices(config.ClientConfig{
 		CountryAPIURL:   countries.URL(),
 		OpenMeteoAPIURL: meteo.URL(),
 		OpenAQAPIURL:    openAQ.URL(),

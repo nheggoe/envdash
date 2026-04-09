@@ -34,7 +34,7 @@ func main() {
 	defer fs.Close()
 
 	repos := fs.InitRepositories()
-	services := service.InitServices(cfg.Service, repos, fs)
+	services := service.InitServices(cfg.Client, repos, fs)
 
 	go job.NewCachePurgingJob(cfg.Job.CachePurgeInterval, repos.Cache).Start(ctx)
 

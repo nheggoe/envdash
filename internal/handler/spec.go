@@ -20,8 +20,9 @@ func NewSpecHandler(prefix, baseURL string) http.Handler {
 	mux := http.NewServeMux()
 	path := prefix + EndpointSpec
 
-	spec := setupServerURL(baseURL)
-	html := strings.Replace(string(swaggerHTML), "spec/openapi.yaml", baseURL+EndpointSpec+openAPIFile, 1)
+	fullBaseURL := baseURL + prefix
+	spec := setupServerURL(fullBaseURL)
+	html := strings.Replace(string(swaggerHTML), "spec/openapi.yaml", fullBaseURL+EndpointSpec+openAPIFile, 1)
 
 	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
