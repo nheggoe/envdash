@@ -1,5 +1,7 @@
 # Air Quality and Environment Dashboard Service
 
+**Live service:** http://10.212.173.2:8080/envdash/v1
+
 This project is developed as part of the course PROG2005 - Cloud Technologies at NTNU (Spring 2026).
 
 The system provides a backend service for configurable dashboards that aggregate environmental and geographical data for
@@ -230,6 +232,8 @@ docs                    Documentation
 
 ## Testing
 
+The application includes both unit tests and integration tests. 
+
 Run all unit tests:
 
 ```bash
@@ -261,13 +265,60 @@ The system follows a layered architecture:
 
 ---
 
+## Caching
+
+The service uses Firebase Firestore as a distributed cache for responses for upstream APIs to minimize unnecessary outbound requests and respect external rate limits. 
+
+Cached responses include:
+* Country data from the REST Countries API
+* Weather forecasts from Open-Meteo
+* Air quality readings from OpenAQ
+* Currency exchange rates
+
+Each cache entry is stored with an expiration timestamp (TTL). On retrieval, expired entries are treated as cache misses and removed automatically. 
+
+In addition to time-based expiration on access, a background cache purging job runs at a configurable interval to ensure that stale cache entries are cleaned up proactively. 
+
+This strategy ensures:
+* Reduced API load
+* Improved response times
+* Compliance with assignment requirements for efficient API usage
+
+---
+
+## API Efficiency
+
+The service is designed to minimize the number of outbound requests to external APIs.
+
+Key strategies include:
+* Upstream API responses are cached in Firestore to avoid repeated calls for the same data
+* Dashboard retrieval only queries APIs required by the enabled feature flags
+* Independent API calls (weather, air quality, currency) are executed concurrently
+* Shared data (e.g. country coordinates) is reused across API calls when possible
+
+This approach reduces latency and avoids unnecessary load on third-party services, which is explicitly assessed in the assignment. 
+
+## Advanced Features
+
+The following advanced features have been implemented:
+* API key authentication with persistent storage in Firebase
+* PATCH support for partial updates in registrations and notifications
+* HEAD support on selected endpoints for lightweight availability checks
+* Firestore-backed caching with TTL and automatic cache purging
+* Concurrent upstream API requests using errgroup
+* Interactive Swagger UI served at `/spec`
+
+## Webhook Edge Cases
+
+If a webhook is registered for a feature that is disabled in the corresponding dashboard configuration, the registration is accepted but the webhook will never trigger. 
+
+This applies in particular to threshold-based webhooks if the monitored field is not enabled. 
+
 ## Design Decision
 
 * To be able to handle request with or without trailing-slash, we have implemented the `CleanURL` middleware to
   normalize all requests.
   This middleware prepends a tailing slash on all requests without it, to avoid code duplication or necessary redirects.
-
-* We have choosen
 
 * The unauthorized response will take precedence over the not found response on none public endpoints. For example, a
   request to `/status/not-found` will result in 404 not found, but a request to `/registrations/not-found` will result
@@ -299,11 +350,15 @@ separation of concerns.
 | Name     | Contributions                                                                                                                                                              |
 |----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Nick     |                                                                                                                                                                            |
-| Kristine |                                                                                                                                                                            |
+| Kristine | Firebase/Firestore setup and implementation, including database creation, persistence layer, transactional operations, and Firestore integration testing. |
 | Mihailo  | Implemented external API clients, contributed to service layer logic, developed the dashboard endpoint, and performed refactoring to improve structure and maintainability |
 
 ---
 
 ## Deployment
 
-The service will be deployed on SkyHigh (OpenStack). The deployment link will be added here.
+The service is deployed on SkyHigh (OpenStack) and is currently running at:
+
+http://10.212.173.2:8080/envdash/v1
+
+The application is containerized using Docker and configured entirely through environment variables. Each group member may deploy their own instance on one of hte available SkyHigh virtual machines. 
