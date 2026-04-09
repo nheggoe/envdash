@@ -1,9 +1,7 @@
 package client
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -32,11 +30,14 @@ func fixtureProxy(t *testing.T, prefix, upstream string) *httptest.Server {
 		path := filepath.Join(dir, key+".json")
 
 		if !*update {
-			if data, err := os.ReadFile(path); err == nil {
-				w.Header().Set("Content-Type", "application/json")
-				w.Write(data)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				http.Error(w, fmt.Sprintf("fixture missing: %s (run with -update to refresh)", path), http.StatusInternalServerError)
 				return
 			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(data)
+			return
 		}
 
 		upstreamURL := strings.TrimRight(upstream, "/") + r.URL.String()
@@ -66,7 +67,7 @@ func fixtureProxy(t *testing.T, prefix, upstream string) *httptest.Server {
 		}
 
 		if res.StatusCode == http.StatusOK {
-			os.WriteFile(path, prettyJSON(body), 0644)
+			os.WriteFile(path, body, 0644)
 		}
 
 		w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
@@ -93,11 +94,3 @@ func fixtureKey(r *http.Request) string {
 	return key
 }
 
-func prettyJSON(data []byte) []byte {
-	var buf bytes.Buffer
-	if err := json.Indent(&buf, data, "", "  "); err != nil {
-		return data
-	}
-	buf.WriteByte('\n')
-	return buf.Bytes()
-}
