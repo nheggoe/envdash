@@ -24,13 +24,14 @@ func statusServer(code int) *httptest.Server {
 	}))
 }
 
-func TestHTTPClient_Probe_ReturnsUpstreamStatus(t *testing.T) {
+func TestHTTPClient_Get_ReturnsUpstreamStatus(t *testing.T) {
 	server := statusServer(http.StatusServiceUnavailable)
 	defer server.Close()
 
 	client := NewHTTPClient(server.URL, DefaultTimeOut)
 
-	statusCode, err := client.Probe(t.Context(), "/health")
+	res, err := client.Get(t.Context(), "/health")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusServiceUnavailable, statusCode)
+	defer res.Body.Close()
+	assert.Equal(t, http.StatusServiceUnavailable, res.StatusCode)
 }

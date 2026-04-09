@@ -83,10 +83,11 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 }
 
 func (c *CountryClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/v3.1/alpha/no?fields=name&limit=1")
+	res, err := c.Get(ctx, "/v3.1/alpha/no?fields=name&limit=1")
 	if err != nil {
 		slog.Error("countries probe failed", "error", err)
 		return http.StatusServiceUnavailable
 	}
-	return code
+	defer res.Body.Close()
+	return res.StatusCode
 }

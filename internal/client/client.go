@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -51,21 +50,3 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 	return c.Do(req)
 }
 
-// Probe sends an HTTP GET request to the specified path and returns the upstream
-// status code. It only returns an error when the probe itself fails.
-func (c *HTTPClient) Probe(ctx context.Context, path string) (int, error) {
-	url := c.baseURL + strings.TrimSpace(path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0, fmt.Errorf("probe request build failed: %w", err)
-	}
-
-	res, err := c.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("probe request failed: %w", err)
-	}
-	defer res.Body.Close()
-
-	return res.StatusCode, nil
-}

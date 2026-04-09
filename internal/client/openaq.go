@@ -100,10 +100,11 @@ func (c *OpenAQClientImpl) GetLatest(ctx context.Context, locationID int) ([]Ope
 }
 
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/v3/locations?limit=1")
+	res, err := c.Get(ctx, "/v3/locations?limit=1")
 	if err != nil {
 		slog.Error("openaq probe failed", "error", err)
 		return http.StatusServiceUnavailable
 	}
-	return code
+	defer res.Body.Close()
+	return res.StatusCode
 }
