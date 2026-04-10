@@ -35,7 +35,7 @@ func (job *CachePurger) Start(ctx context.Context) {
 		select {
 		case <-job.ticker.C:
 			func() {
-				ctx, cancel := context.WithTimeout(ctx, 1*time.Second)
+				ctx, cancel := context.WithTimeout(ctx, 4*time.Second) //nolint:mnd
 				defer cancel()
 
 				if err := job.repo.Purge(ctx); err != nil {

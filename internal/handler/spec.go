@@ -10,7 +10,7 @@ import (
 
 const openAPIFile = "/openapi.yaml"
 
-//go:embed swagger-ui.html
+//go:embed openapi-ui.html
 var swaggerHTML []byte
 
 //go:embed openapi.yaml
@@ -22,7 +22,7 @@ func NewSpecHandler(prefix, baseURL string) http.Handler {
 
 	fullBaseURL := baseURL + prefix
 	spec := setupServerURL(fullBaseURL)
-	html := strings.Replace(string(swaggerHTML), "spec/openapi.yaml", fullBaseURL+EndpointSpec+openAPIFile, 1)
+	html := strings.Replace(string(swaggerHTML), "OPENAPI_SPEC_URL", fullBaseURL+EndpointSpec+openAPIFile, 1)
 
 	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -53,7 +53,7 @@ func serveHTML(w http.ResponseWriter, html []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(html); err != nil {
-		slog.Error("failed to serve swagger ui", "error", err)
+		slog.Error("failed to serve api reference", "error", err)
 	}
 }
 
