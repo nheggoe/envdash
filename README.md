@@ -198,6 +198,7 @@ so only one upstream call is made.
 | Data source                   | TTL        | Rationale                                                                                                                                                           |
 |-------------------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Country info (REST Countries) | 24 hours   | Country metadata (borders, capitals, currencies) changes infrequently; a daily refresh is more than sufficient.                                                     |
+| Geocoding (Nominatim)         | 24 hours   | Capital city coordinates are stable; caching avoids repeated geocoding requests and respects Nominatim's 1 req/sec limit.                                           |
 | Weather forecast (Open-Meteo) | 15 minutes | Weather conditions evolve over the course of hours; 15 minutes balances freshness against the high request volume dashboards can generate.                          |
 | Air quality (OpenAQ)          | 10 minutes | Sensor readings update near-real-time; the shortest TTL keeps data current while still absorbing bursts of repeated requests.                                       |
 | Currency exchange rates       | 1 hour     | Exchange rates shift throughout a trading day but not minute-to-minute for most consumer use cases; an hourly window avoids stale data without excessive API calls. |
@@ -258,6 +259,10 @@ The following additional libraries are included, each chosen for a specific reas
 - **Unauthorized takes precedence over not-found:** on non-public endpoints. `/status/not-found` returns `404`, but
   `/registrations/not-found` returns `401` when no API key is present — this prevents unauthenticated users from
   listing valid resource IDs.
+- **Air quality searches near the capital, not the country centroid.** The service geocodes the capital city via
+  Nominatim and queries OpenAQ for monitoring stations within 25 km (the API maximum). Country centroids are often
+  far from populated areas (e.g., Norway's centroid is in the mountains), so searching near the capital yields
+  meaningful data. If the capital cannot be geocoded, the service falls back to the centroid.
 - **Notifications are not tied to specific configuration IDs.** They apply across all registrations. A notification
   is only dispatched when the ISO code and event type match. Threshold events are not actively monitored — they are
   evaluated on dashboard retrieval against the populated feature values.
