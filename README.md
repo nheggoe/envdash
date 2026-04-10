@@ -70,6 +70,9 @@ example is provided in [`.env.example`](.env.example). Variables marked with `*`
 | `OPENAQ_API_KEY`*    |                                       | API key is required to fetch from the OpenAQ API. |
 | `OPEN_METEO_API_URL` | `https://api.open-meteo.com`          | Open Meteo API URL.                               |
 
+> **Note:** API URLs must be base URLs without path segments. The client code appends versioned paths internally
+> (e.g., `/v3.1/`, `/currency/`). Including them in the URL causes double paths and upstream errors.
+
 ### DB Config
 
 | Name                             | Default                     | Description                                          |
@@ -232,8 +235,10 @@ The following advanced features have been implemented:
 * API key authentication with persistent storage in Firebase
 * PATCH support for partial updates in registrations and notifications
 * HEAD support on selected endpoints for lightweight availability checks
+* Extended threshold operators: `>=` and `<=` in addition to the required `>` and `<`
 * Firestore-backed caching with TTL and automatic cache purging
 * Concurrent upstream API requests using [`errgroup`](https://pkg.go.dev/golang.org/x/sync/errgroup)
+* Startup health check that probes all upstream APIs and logs warnings for misconfigurations
 * Interactive Swagger UI served at `/spec`
 
 ## Third-Party Dependencies
