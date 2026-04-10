@@ -317,10 +317,7 @@ func (svc *RegistrationImpl) resolveByCode(ctx context.Context, code string) (mo
 		if errors.Is(err, client.ErrCountryNotFound) {
 			return model.Country{}, invalidISOCodeError(normalized)
 		}
-		if apiErr, ok := errors.AsType[*client.APIError](err); ok {
-			return model.Country{}, &ErrFailedRegistration{reason: apiErr.Error()}
-		}
-		return model.Country{}, err
+		return model.Country{}, fmt.Errorf("resolve country by code %q: %w", normalized, err)
 	}
 	return c, nil
 }
@@ -331,10 +328,7 @@ func (svc *RegistrationImpl) resolveByName(ctx context.Context, name string) (mo
 		if errors.Is(err, client.ErrCountryNotFound) {
 			return model.Country{}, invalidCountryError(name)
 		}
-		if apiErr, ok := errors.AsType[*client.APIError](err); ok {
-			return model.Country{}, &ErrFailedRegistration{reason: apiErr.Error()}
-		}
-		return model.Country{}, err
+		return model.Country{}, fmt.Errorf("resolve country by name %q: %w", name, err)
 	}
 	return c, nil
 }

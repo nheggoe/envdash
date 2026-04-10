@@ -31,12 +31,20 @@ func ValidateCurrencies(ctx context.Context, c CurrencyClient, codes ...string) 
 	for _, code := range codes {
 		g.Go(func() error {
 			if _, err := c.GetRates(gCtx, code); err != nil {
-				return fmt.Errorf("%w: %q", ErrCurrencyInvalid, code)
+				if isClientError(err) {
+					return fmt.Errorf("%w: %q", ErrCurrencyInvalid, code)
+				}
+				return fmt.Errorf("validate currency %q: %w", code, err)
 			}
 			return nil
 		})
 	}
 	return g.Wait()
+}
+
+func isClientError(err error) bool {
+	apiErr, ok := errors.AsType[*APIError](err)
+	return ok && apiErr.StatusCode >= http.StatusBadRequest && apiErr.StatusCode < http.StatusInternalServerError
 }
 
 func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...string) error {
