@@ -262,8 +262,6 @@ The following additional libraries are included, each chosen for a specific reas
   is only dispatched when the ISO code and event type match. Threshold events are not actively monitored — they are
   evaluated on dashboard retrieval against the populated feature values.
 
----
-
 ## Known Issues
 
 * The system depends on external APIs, which may affect availability and response time.
@@ -283,8 +281,6 @@ were made jointly during weekly meetings, where progress, task distribution, and
 Work was organized through agreed deadlines, and responsibilities were distributed based on group discussions. The group
 followed consistent coding practices based on prior coursework and adopted a layered architecture to maintain clear
 separation of concerns.
-
----
 
 ## Group Contributions
 
