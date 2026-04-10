@@ -252,10 +252,14 @@ func (svc *RegistrationImpl) validateCurrencies(ctx context.Context, reg *model.
 		return nil
 	}
 
-	if err := svc.currencyValidator.Validate(ctx, reg.Features.TargetCurrencies...); err != nil {
+	err := svc.currencyValidator.Validate(ctx, reg.Features.TargetCurrencies...)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, client.ErrCurrencyInvalid) {
 		return &ErrFailedRegistration{reason: err.Error()}
 	}
-	return nil
+	return fmt.Errorf("validate currencies: %w", err)
 }
 
 // normalizeCountry resolves the canonical country name and ISO code.
