@@ -259,10 +259,15 @@ type openAQStubSensor struct {
 	Parameter openAQStubParameter `json:"parameter"`
 }
 
+type openAQStubDateTime struct {
+	UTC string `json:"utc"`
+}
+
 type openAQStubLocation struct {
-	ID      int                `json:"id"`
-	Name    string             `json:"name"`
-	Sensors []openAQStubSensor `json:"sensors"`
+	ID           int                  `json:"id"`
+	Name         string               `json:"name"`
+	Sensors      []openAQStubSensor   `json:"sensors"`
+	DatetimeLast *openAQStubDateTime  `json:"datetimeLast,omitempty"`
 }
 
 type openAQStubReading struct {
@@ -487,13 +492,14 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 
 	openAQLocations := opts.OpenAQLocations
 	openAQReadings := opts.OpenAQReadings
+	recentUTC := &openAQStubDateTime{UTC: time.Now().UTC().Format(time.RFC3339)}
 	if openAQLocations == nil {
 		openAQLocations = []openAQStubLocation{
-			{ID: 1, Name: "Station A", Sensors: []openAQStubSensor{
+			{ID: 1, Name: "Station A", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
 				{ID: 10, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
 				{ID: 11, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
 			}},
-			{ID: 2, Name: "Station B", Sensors: []openAQStubSensor{
+			{ID: 2, Name: "Station B", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
 				{ID: 20, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
 				{ID: 21, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
 			}},
@@ -896,13 +902,14 @@ func TestSpecIntegration_Notifications_LifecyclePayloads(t *testing.T) {
 }
 
 func TestSpecIntegration_Notifications_ThresholdPayloadsArePerMatchingWebhook(t *testing.T) {
+	recentUTC := &openAQStubDateTime{UTC: time.Now().UTC().Format(time.RFC3339)}
 	app := newSpecApp(t, specAppOptions{
 		OpenAQLocations: []openAQStubLocation{
-			{ID: 1, Name: "Station A", Sensors: []openAQStubSensor{
+			{ID: 1, Name: "Station A", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
 				{ID: 10, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
 				{ID: 11, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
 			}},
-			{ID: 2, Name: "Station B", Sensors: []openAQStubSensor{
+			{ID: 2, Name: "Station B", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
 				{ID: 20, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
 				{ID: 21, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
 			}},
