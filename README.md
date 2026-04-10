@@ -1,93 +1,50 @@
 # Air Quality and Environment Dashboard Service
 
-**Live service:** http://10.212.173.2:8080/envdash/v1
+Backend service for configurable dashboards that aggregate environmental and geographical data for selected countries.
+Developed for PROG2005 – Cloud Technologies at NTNU (Spring 2026).
 
-This project is developed as part of the course PROG2005 - Cloud Technologies at NTNU (Spring 2026).
+Clients register dashboard configurations per country and retrieve dynamically generated dashboards. The service
+integrates weather, air quality, country, and currency data from multiple upstream APIs and uses Firebase Firestore for
+persistence. The architecture follows a layered design with clear separation between HTTP handling, business logic, and
+data access.
 
-The system provides a backend service for configurable dashboards that aggregate environmental and geographical data for
-selected countries. Data is retrieved from multiple external APIs, processed, and exposed through a RESTful interface.
+**Live service:** http://10.212.173.2:8080/envdash/v1/spec
 
----
+## Prerequisites
 
-## Overview
+- Go 1.26 (or Docker)
+- [mise](https://mise.jdx.dev/) (optional)
+- `.env` file in project root — see [Configuration](#configuration)
+- Firebase service account file (`service-account.json`) in project root
 
-The application allows clients to register dashboard configurations for countries and retrieve dynamically generated
-dashboards based on those configurations. The system integrates external services for weather, air quality, country
-information, and currency data, and uses Firebase Firestore for persistence.
+## Running
 
-The architecture follows a layered design with separation between HTTP handling, business logic, and data access.
-
----
-
-## Technologies
-
-* Go (Golang)
-* Firebase Firestore
-* Docker
-* External REST APIs
-
----
-
-## Running the Application
-
-### Requirements
-
-The following files must be present in the project root:
-
-* `.env` file containing environment variables
-* Firebase service account file (`service-account.json`)
-
----
-
-### Local execution
+### With mise
 
 ```bash
-go run cmd/server/main.go
+mise run prod
 ```
 
-The service will be available at:
+### Locally
 
+```bash
+go run ./cmd/server
 ```
-http://localhost:8080/envdash/v1
-```
-
----
 
 ### Docker
 
-Build and run with Docker:
-
 ```bash
-docker build -t envdash:latest .
-docker run \
-  --rm \
-  --env-file .env \
-  -v $(pwd)/service-account.json:/app/service-account.json \
-  -p 8080:8080 \
-  envdash:latest
-
-# <hostport>:<configured-port> (default 8080)
+docker compose up -d
 ```
 
-The service will be available at:
-
-```
-http://localhost:8080/envdash/v1
-```
-
----
+The service will be available at `http://localhost:8080/envdash/v1`.
 
 ## Configuration
 
-### Environment Variables
+The service is configured via environment variables. Both `.env` and direct environment variables are supported. An
+example is provided in [`.env.example`](.env.example). Variables marked with `*` are required.
 
-Our application supports both `.env` as well as read from the environment directly.
-
-An example of `.env` is provided in `.env.example`.
-
-All variables postfixed with `*` means it is required.
-
-#### Server Config
+### Server Config
 
 | Name           | Default | Description                                                                                              |
 |----------------|---------|----------------------------------------------------------------------------------------------------------|
@@ -95,14 +52,14 @@ All variables postfixed with `*` means it is required.
 | `LOG_LEVEL`    | `INFO`  | Configure the logger level, supports `DEBUG`, `INFO`, `WARN`, `ERROR`. (from most verbose to most quiet) |          
 | `PRETTY_PRINT` | `false` | Configure if the server should response with formatted JSON string.                                      |
 
-#### Router Config
+### Router Config
 
 | Name       | Default             | Description                                                                                                               |
 |------------|---------------------|---------------------------------------------------------------------------------------------------------------------------|
 | `PREFIX`   | `/envdash/v1`       | The path prefix for all endpoints (e.g., `/envdash/v1/status`). Set to empty string to serve from root (e.g., `/status`). |
 | `BASE_URL` | `localhost:${PORT}` | Allows the Swagger UI to points to the correct yaml file when using domain name url. (e.g. `https://example.com`)         |
 
-#### Client Config
+### Client Config
 
 | Name                 | Default                               | Description                                       |
 |----------------------|---------------------------------------|---------------------------------------------------|
@@ -113,187 +70,143 @@ All variables postfixed with `*` means it is required.
 | `OPENAQ_API_KEY`*    |                                       | API key is required to fetch from the OpenAQ API. |
 | `OPEN_METEO_API_URL` | `https://api.open-meteo.com`          | Open Meteo API URL.                               |
 
-#### DB Config
+### DB Config
 
-| Name                             | Default                     | Description                                                                    |
-|----------------------------------|-----------------------------|--------------------------------------------------------------------------------|
-| `FIREBASE_PROJECT_ID`*           |                             | Firebase Project ID                                                            |
-| `GOOGLE_APPLICATION_CREDENTIALS` | `service-account-file.json` | Firebase -> Project settings -> Firebase Admin SDK -> Generate new private key |
+| Name                             | Default                     | Description                                          |
+|----------------------------------|-----------------------------|------------------------------------------------------|
+| `FIREBASE_PROJECT_ID`*           |                             | Firebase Project ID                                  |
+| `GOOGLE_APPLICATION_CREDENTIALS` | `service-account-file.json` | Path to Firebase Admin SDK service account JSON file |
 
-#### Jobs
+### Jobs
 
-| Name                   | Default | Description                                 |
-|------------------------|---------|---------------------------------------------|
-| `CACHE_PURGE_INTERVAL` | `8h`    | Timer interval for removing the stale cache |
+| Name                   | Default | Description                                    |
+|------------------------|---------|------------------------------------------------|
+| `CACHE_PURGE_INTERVAL` | `8h`    | Interval for the background stale-cache purger |
 
 ---
 
 ## API Endpoints
 
-Here is an overview of all available endpoints, all endpoints are prefixed with the `PREFIX` environmental variable.
+All endpoints are prefixed with the `PREFIX` variable (default `/envdash/v1`). For the full interactive OpenAPI 3.1
+specification, visit `/spec`.
 
-For detailed API specification, visit the `/spec` endpoint, which serves an interactive OpenAPI 3.1 specification with
-Swagger UI.
+### Status
 
-### Status Endpoints
+| Method | Path      | Description          |
+|--------|-----------|----------------------|
+| `GET`  | `/status` | Service health check |
 
-#### `/status`
+### Registrations
 
-| Method | Description          |
-|--------|----------------------|
-| `GET`  | Service health check |
+| Method   | Path                  | Description                     |
+|----------|-----------------------|---------------------------------|
+| `POST`   | `/registrations`      | Create a registration           |
+| `GET`    | `/registrations`      | Retrieve all registrations      |
+| `HEAD`   | `/registrations`      | Check availability              |
+| `DELETE` | `/registrations`      | Delete multiple registrations   |
+| `GET`    | `/registrations/{id}` | Retrieve a registration         |
+| `PUT`    | `/registrations/{id}` | Replace a registration          |
+| `PATCH`  | `/registrations/{id}` | Partially update a registration |
+| `DELETE` | `/registrations/{id}` | Delete a registration           |
 
----
+### Dashboards
 
-### Registrations Endpoints
+| Method | Path               | Description                                    |
+|--------|--------------------|------------------------------------------------|
+| `GET`  | `/dashboards/{id}` | Retrieve a populated dashboard for a config ID |
 
-#### `/registrations`
+### Notifications
 
-| Method   | Description                   |
-|----------|-------------------------------|
-| `POST`   | Create a registration         |
-| `GET`    | Retrieve all registrations    |
-| `HEAD`   | Check availability            |
-| `DELETE` | Delete multiple registrations |
+| Method   | Path                  | Description                   |
+|----------|-----------------------|-------------------------------|
+| `GET`    | `/notifications`      | Retrieve all notifications    |
+| `POST`   | `/notifications`      | Create a notification         |
+| `DELETE` | `/notifications`      | Delete multiple notifications |
+| `GET`    | `/notifications/{id}` | Retrieve a notification       |
+| `DELETE` | `/notifications/{id}` | Delete a notification         |
 
-#### `/registrations/{id}`
+### Authentication
 
-| Method   | Description                     |
-|----------|---------------------------------|
-| `GET`    | Retrieve a registration         |
-| `PUT`    | Replace a registration          |
-| `PATCH`  | Partially update a registration |
-| `DELETE` | Delete a registration           |
+| Method   | Path             | Description    |
+|----------|------------------|----------------|
+| `POST`   | `/auth`          | Create API key |
+| `DELETE` | `/auth/{apiKey}` | Revoke API key |
 
----
+## Testing
 
-### Dashboards Endpoints
-
-#### `/dashboards/{id}`
-
-| Method | Description                                                   |
-|--------|---------------------------------------------------------------|
-| `GET`  | Retrieve a populated dashboard for the given configuration ID |
-
----
-
-### Notifications Endpoints
-
-#### `/notifications`
-
-| Method   | Description                   |
-|----------|-------------------------------|
-| `GET`    | Retrieve all notifications    |
-| `POST`   | Create a notification         |
-| `DELETE` | Delete multiple notifications |
-
-#### `/notifications/{id}`
-
-| Method   | Description           |
-|----------|-----------------------|
-| `GET`    | Retrieve notification |
-| `DELETE` | Delete notification   |
-
----
-
-### Authentication Endpoints
-
-#### `/auth`
-
-| Method | Description    |
-|--------|----------------|
-| `POST` | Create API key |
-
-#### `/auth/{apiKey}`
-
-| Method   | Description    |
-|----------|----------------|
-| `DELETE` | Revoke API key |
-
----
+```bash
+go test ./...             # unit tests
+mise run test             # unit tests via mise — load required envs
+mise run test:integration # integration tests
+```
 
 ## Project Structure
 
 ```
-cmd/server              Application entry point
-
-internal/handler        HTTP handlers  
-internal/service        Business logic  
-internal/repo           Data access layer  
-internal/firestore      Firestore integration  
-internal/client         External API clients  
-internal/model          Domain models  
-internal/router         Route configuration  
-internal/middleware     Middleware  
-internal/config         Configuration handling  
-internal/util           Utilities  
-internal/cache          Caching  
-internal/notifications  Notification system  
-
-tests                   Test files  
-docs                    Documentation  
+cmd/server/main.go          entrypoint
+internal/
+  config/                    environment-based configuration
+  server/                    http.Server wrapper with graceful shutdown
+  router/                    ServeMux route registration
+  middleware/                auth, logging, recovery, request ID, URL cleanup
+  handler/                   HTTP handlers (one sub-mux per resource)
+  response/                  shared JSON response and error helpers
+  service/                   business logic and orchestration
+  repo/                      repository interfaces
+  firestore/                 Firestore implementations of repo interfaces
+  client/                    HTTP clients for upstream APIs + cache-aside decorator
+  model/                     domain types
+  job/                       background jobs (cache purging)
+  util/                      generic FP helpers (Compose, Reduce, Map, Filter)
 ```
-
----
-
-## Testing
-
-The application includes both unit tests and integration tests.
-
-Run all unit tests:
-
-```bash
-go test ./...
-```
-
-or
-
-```bash
-mise run test
-```
-
-Run all integration tests
-
-```bash
-mise run test:integration
-```
-
----
 
 ## Architecture
 
-The system follows a layered architecture:
+The system follows a layered architecture where each layer only depends on the layer directly below it.
 
-* Handler layer: HTTP request handling and response formatting
-* Service layer: business logic and orchestration
-* Repository layer: persistence and data access
-* Client layer: communication with external APIs
+```mermaid
+flowchart LR
+    A[HTTP Request] --> B[Middleware]
+    B --> C[Handler]
+    C --> D[Service]
+    D --> E[Repo Interface]
+    D --> F[Client - cached]
+    E --> G[(Firestore)]
+    F --> H[Upstream API]
+```
 
----
+* **Handler** — one sub-`ServeMux` per resource, delegates to the service layer and encodes responses via shared
+  `response` helpers.
+* **Service** — business rules, validation, and orchestration. Independent upstream calls are fanned out concurrently
+  via `errgroup`.
+* **Repo / Firestore** — thin interfaces in `repo/`, implemented by `firestore/`. Decoupled so the backing store can
+  be swapped or stubbed in tests.
+* **Client** — raw HTTP clients wrapped by a cache-aside decorator with `singleflight` deduplication. Per-client
+  headers and rate limiting are injected at the `http.RoundTripper` level.
+* **Middleware** — composed functionally via `middleware.Chain` and applied once in `main.go`.
 
 ## Caching
 
-The service uses Firebase Firestore as a distributed cache for responses for upstream APIs to minimize unnecessary
-outbound requests and respect external rate limits.
+The service uses Firebase Firestore as a distributed cache for upstream API responses to minimize outbound requests and
+respect external rate limits. Each entry is stored with an expiration timestamp. On retrieval, expired entries are
+treated as cache misses and deleted lazily. Concurrent requests for the same cache key are coalesced via [
+`singleflight`](https://pkg.go.dev/golang.org/x/sync/singleflight)
+so only one upstream call is made.
 
-Cached responses include:
+### TTL choices
 
-* Country data from the REST Countries API
-* Weather forecasts from Open-Meteo
-* Air quality readings from OpenAQ
-* Currency exchange rates
+| Data source                   | TTL        | Rationale                                                                                                                                                           |
+|-------------------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Country info (REST Countries) | 24 hours   | Country metadata (borders, capitals, currencies) changes infrequently; a daily refresh is more than sufficient.                                                     |
+| Weather forecast (Open-Meteo) | 15 minutes | Weather conditions evolve over the course of hours; 15 minutes balances freshness against the high request volume dashboards can generate.                          |
+| Air quality (OpenAQ)          | 10 minutes | Sensor readings update near-real-time; the shortest TTL keeps data current while still absorbing bursts of repeated requests.                                       |
+| Currency exchange rates       | 1 hour     | Exchange rates shift throughout a trading day but not minute-to-minute for most consumer use cases; an hourly window avoids stale data without excessive API calls. |
 
-Each cache entry is stored with an expiration timestamp (TTL). On retrieval, expired entries are treated as cache misses
-and removed automatically.
+### Background purge
 
-In addition to time-based expiration on access, a background cache purging job runs at a configurable interval to ensure
-that stale cache entries are cleaned up proactively.
-
-This strategy ensures:
-
-* Reduced API load
-* Improved response times
-* Compliance with assignment requirements for efficient API usage
+A background job (`CACHE_PURGE_INTERVAL`, default `8h`) periodically queries Firestore for documents whose
+`expires_at` is in the past and bulk-deletes them. This prevents unbounded growth of expired entries between lazy
+evictions.
 
 ---
 
@@ -306,9 +219,9 @@ Key strategies include:
 * Upstream API responses are cached in Firestore to avoid repeated calls for the same data
 * Dashboard retrieval only queries APIs required by the enabled feature flags
 * Independent API calls (weather, air quality, currency) are executed concurrently
-* Shared data (e.g. country coordinates) is reused across API calls when possible
+* Shared data (e.g., country coordinates) is reused across API calls when possible
 
-This approach reduces latency and avoids unnecessary load on third-party services, which is explicitly assessed in the
+This approach reduces latency and avoids unnecessary loads on third-party services, which are explicitly assessed in the
 assignment.
 
 ## Advanced Features
@@ -319,26 +232,39 @@ The following advanced features have been implemented:
 * PATCH support for partial updates in registrations and notifications
 * HEAD support on selected endpoints for lightweight availability checks
 * Firestore-backed caching with TTL and automatic cache purging
-* Concurrent upstream API requests using errgroup
+* Concurrent upstream API requests using [`errgroup`](https://pkg.go.dev/golang.org/x/sync/errgroup)
 * Interactive Swagger UI served at `/spec`
 
 ## Webhook Edge Cases
 
-If a webhook is registered for a feature that is disabled in the corresponding dashboard configuration, the registration
-is accepted but the webhook will never trigger.
+If a webhook is registered for a feature disabled in the corresponding dashboard configuration, the registration
+is accepted, but the webhook will never trigger.
 
 This applies in particular to threshold-based webhooks if the monitored field is not enabled.
 
+## Third-Party Dependencies
+
+The project is built primarily with Go's standard library and the Firebase/Firestore SDK as expected by the assignment.
+The following additional libraries are included, each chosen for a specific reason:
+
+| Dependency                                                                          | Purpose                               | Justification                                                                                                                                                                                                                               |
+|-------------------------------------------------------------------------------------|---------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`cloud.google.com/go/firestore`](https://pkg.go.dev/cloud.google.com/go/firestore) | Firestore client SDK                  | Required by the assignment for persistence. Pulls in `google.golang.org/api` and `google.golang.org/grpc` transitively.                                                                                                                     |
+| [`github.com/joho/godotenv`](https://github.com/joho/godotenv)                      | Load `.env` files                     | Provides a single-call way to populate `os.Getenv` from a `.env` file at startup, avoiding manual parsing. Widely adopted and has zero transitive dependencies.                                                                             |
+| [`golang.org/x/sync`](https://pkg.go.dev/golang.org/x/sync)                         | `errgroup` and `singleflight`         | `errgroup` runs independent upstream API calls concurrently with unified error propagation. `singleflight` deduplicates concurrent cache misses for the same key. Both are maintained by the Go team as extended standard library packages. |
+| [`golang.org/x/time`](https://pkg.go.dev/golang.org/x/time/rate)                    | Token-bucket rate limiter             | Enforces Nominatim's mandatory 1 request/second policy at the HTTP transport level. The standard library has no built-in rate limiter; `x/time/rate` is the canonical Go-team solution.                                                     |
+| [`github.com/stretchr/testify`](https://github.com/stretchr/testify)                | Test assertions (`assert`, `require`) | Test-only dependency that reduces boilerplate in table-driven tests. Does not ship in the production binary.                                                                                                                                |
+
+> The `golang.org/x/*` modules are maintained by the Go project and follow the same compatibility guarantees as the
+> standard library. They are not "third-party" in the traditional sense but are listed here for completeness.
+
 ## Design Decision
 
-* To be able to handle request with or without trailing-slash, we have implemented the `CleanURL` middleware to
-  normalize all requests.
-  This middleware prepends a tailing slash on all requests without it, to avoid code duplication or necessary redirects.
-
-* The unauthorized response will take precedence over the not found response on none public endpoints. For example, a
-  request to `/status/not-found` will result in 404 not found, but a request to `/registrations/not-found` will result
-  in 401 unauthorized when there is no-api-key present. This will prevent unauthenticated
-  users from listing valid resource IDs.
+- **Trailing-slash normalization:** A `CleanURL` middleware appends a trailing slash to all requests that lack one,
+  avoiding code duplication and redirects.
+- **Unauthorized takes precedence over not-found:** on non-public endpoints. `/status/not-found` returns `404`, but
+  `/registrations/not-found` returns `401` when no API key is present — this prevents unauthenticated users from
+  listing valid resource IDs.
 
 ---
 
@@ -346,6 +272,10 @@ This applies in particular to threshold-based webhooks if the monitored field is
 
 * The system depends on external APIs, which may affect availability and response time.
 * Firebase configuration must be correctly provided for the application to start.
+* Registrations accept a country name (not only an ISO code), which is resolved via the REST Countries
+  `/name/{name}` endpoint. That API performs a substring match, so ambiguous names can return unexpected results — for
+  example, `"china"` matches *Taiwan* (officially "Republic of China") before the People's Republic of China. This is a
+  known upstream behavior and cannot be fully mitigated without restricting input to ISO alpha codes.
 
 ---
 
@@ -355,7 +285,7 @@ The project was developed by a group of three members working collaboratively wi
 were made jointly during weekly meetings, where progress, task distribution, and design choices were discussed.
 
 Work was organized through agreed deadlines, and responsibilities were distributed based on group discussions. The group
-followed consistent coding practices based on prior coursework, and adopted a layered architecture to maintain clear
+followed consistent coding practices based on prior coursework and adopted a layered architecture to maintain clear
 separation of concerns.
 
 ---
@@ -372,9 +302,18 @@ separation of concerns.
 
 ## Deployment
 
-The service is deployed on SkyHigh (OpenStack) and is currently running at:
+The service is containerized via Docker and configured entirely through environment variables —
+see [Configuration](#configuration). A `compose.yaml` is included for easy deployment.
 
-http://10.212.173.2:8080/envdash/v1
+It is currently deployed on NTNU SkyHigh (OpenStack) and reachable on NTNU's local network
+at http://10.212.173.2:8080/envdash/v1/spec.
 
-The application is containerized using Docker and configured entirely through environment variables. Each group member
-may deploy their own instance on one of hte available SkyHigh virtual machines. 
+## External APIs
+
+| Service            | Endpoint / Documentation                                                                                                                                  | Notes                                                           |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
+| REST Countries API | API: [http://129.241.150.113:8080/v3.1](http://129.241.150.113:8080/v3.1)<br>Docs: [http://129.241.150.113:8080](http://129.241.150.113:8080)             | Course-hosted instance                                          |
+| Open-Meteo         | Docs: https://open-meteo.com/en/features                                                                                                                  | Externally hosted — use responsibly                             |
+| OpenAQ v3          | API: https://api.openaq.org/v3<br>Docs: https://docs.openaq.org/                                                                                          | Free key via explore.openaq.org. Raw µg/m³                      |
+| Nominatim (OSM)    | Docs: https://nominatim.org/release-docs/develop/api/Overview/                                                                                            | No key required. Must set `User-Agent` header. 1 req/sec limit. |
+| Currency API       | API: [http://129.241.150.113:9090/currency/](http://129.241.150.113:9090/currency/)<br>Docs: [http://129.241.150.113:9090/](http://129.241.150.113:9090/) | Course-hosted instance                                          |
