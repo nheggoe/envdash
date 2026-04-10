@@ -416,21 +416,21 @@ func TestNotificationService_CheckThresholds(t *testing.T) {
 			URL:            srv.URL,
 			Event:          model.EventThreshold,
 			CountryISOCode: "NO",
-			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: 30},
+			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: new(30.0)},
 		},
 		model.Notification{
 			ID:             "n-2",
 			URL:            srv.URL,
 			Event:          model.EventThreshold,
 			CountryISOCode: "NO",
-			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: 35},
+			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: new(35.0)},
 		},
 		model.Notification{
 			ID:             "n-3",
 			URL:            srv.URL,
 			Event:          model.EventThreshold,
 			CountryISOCode: "SE",
-			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: 30},
+			Threshold:      &model.Threshold{Field: model.FieldPm25, Operator: model.OperatorGreaterThan, Value: new(30.0)},
 		},
 	)
 	svc := NewNotificationService(inMemRepo)

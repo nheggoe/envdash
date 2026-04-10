@@ -117,7 +117,7 @@ func (e *ErrInvalidNotification) Error() string {
 type Threshold struct {
 	Field    ThresholdField `json:"field" firestore:"field"`
 	Operator Operator       `json:"operator" firestore:"operator"`
-	Value    float64        `json:"value" firestore:"value"`
+	Value    *float64       `json:"value" firestore:"value"`
 }
 
 // Notification
@@ -153,8 +153,19 @@ func (notif *Notification) Validate() error {
 	if notif.CountryISOCode != "" && !util.IsValidCountryCode(notif.CountryISOCode) {
 		return &ErrInvalidNotification{message: fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", notif.CountryISOCode)}
 	}
-	if notif.Event == EventThreshold && notif.Threshold == nil {
-		return &ErrInvalidNotification{message: "missing threshold"}
+	if notif.Event == EventThreshold {
+		if notif.Threshold == nil {
+			return &ErrInvalidNotification{message: "missing threshold"}
+		}
+		if _, err := ParseThresholdField(string(notif.Threshold.Field)); err != nil {
+			return err
+		}
+		if _, err := ParseOperator(string(notif.Threshold.Operator)); err != nil {
+			return err
+		}
+		if notif.Threshold.Value == nil {
+			return &ErrInvalidNotification{message: "missing threshold value"}
+		}
 	}
 	return nil
 }

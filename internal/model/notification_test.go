@@ -40,7 +40,7 @@ func TestNotification_Validate(t *testing.T) {
 			name: "valid threshold",
 			notif: Notification{
 				URL: "https://example.com", Event: EventThreshold,
-				Threshold: &Threshold{Field: FieldPm25, Operator: OperatorGreaterThan, Value: 50},
+				Threshold: &Threshold{Field: FieldPm25, Operator: OperatorGreaterThan, Value: new(50.0)},
 			},
 		},
 		{
