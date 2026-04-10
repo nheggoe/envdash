@@ -8,29 +8,29 @@ import (
 	"time"
 )
 
-type CachePurgingJob struct {
+type CachePurger struct {
 	ticker *time.Ticker
 	repo   repo.CacheRepo
 }
 
-func NewCachePurgingJob(interval time.Duration, repo repo.CacheRepo) *CachePurgingJob {
-	util.MustNotNil("cache purging job")("cache repository", repo)
-	slog.Info("cache purging job created", "interval", interval)
-	return &CachePurgingJob{
+func NewCachePurger(interval time.Duration, repo repo.CacheRepo) *CachePurger {
+	util.MustNotNil("cache purger")("cache repository", repo)
+	slog.Info("cache purger created", "interval", interval)
+	return &CachePurger{
 		ticker: time.NewTicker(interval),
 		repo:   repo,
 	}
 }
 
-func (job *CachePurgingJob) Start(ctx context.Context) {
+func (job *CachePurger) Start(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil {
-			slog.Error("cache purging job panicked", "panic", r)
+			slog.Error("cache purger panicked", "panic", r)
 		}
 	}()
 
 	defer job.ticker.Stop()
-	slog.Info("cache purging job started")
+	slog.Info("cache purger started")
 	for {
 		select {
 		case <-job.ticker.C:
@@ -43,7 +43,7 @@ func (job *CachePurgingJob) Start(ctx context.Context) {
 				}
 			}()
 		case <-ctx.Done():
-			slog.Info("cache purging job stopped")
+			slog.Info("cache purger stopped")
 			return
 		}
 	}
