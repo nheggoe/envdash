@@ -271,6 +271,9 @@ The following additional libraries are included, each chosen for a specific reas
 
 * The system depends on external APIs, which may affect availability and response time.
 * Firebase configuration must be correctly provided for the application to start.
+* The assignment specification requests air quality data within 50 km of the country, but the
+  [OpenAQ v3 `/locations` endpoint](https://docs.openaq.org/api/operations/locations_get_v3_locations_get) enforces a
+  maximum radius of 25,000 m (25 km). The service uses the API maximum.
 * Registrations accept a country name (not only an ISO code), which is resolved via the REST Countries
   `/name/{name}` endpoint. That API performs a substring match, so ambiguous names can return unexpected results — for
   example, `"china"` matches *Taiwan* (officially "Republic of China") before the People's Republic of China. This is a
