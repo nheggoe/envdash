@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
-	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -19,10 +18,11 @@ const (
 	openAQMaxLocations    = 10
 	openAQLocationsLimit  = 100
 	openAQMaxPages        = 20
+	openAQMaxRadius       = 25000
 )
 
 type OpenAQClient interface {
-	GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error)
+	GetAirQuality(ctx context.Context, lat, lon float64) (OpenAQAirQuality, error)
 }
 
 type OpenAQClientImpl struct {
@@ -90,9 +90,9 @@ type openAQLatestResponse struct {
 
 // GetAirQuality fetches locations for a country, then latest readings for
 // each location concurrently, and returns all readings with parameter names.
-func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error) {
+func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, lat, lon float64) (OpenAQAirQuality, error) {
 	cutoff := c.cutoffTime()
-	locations, err := c.getLocations(ctx, isoCode, cutoff)
+	locations, err := c.getLocations(ctx, lat, lon, cutoff)
 	if err != nil {
 		return OpenAQAirQuality{}, err
 	}
@@ -140,10 +140,10 @@ func (c *OpenAQClientImpl) GetAirQuality(ctx context.Context, isoCode string) (O
 	return OpenAQAirQuality{Readings: all}, nil
 }
 
-func (c *OpenAQClientImpl) getLocations(ctx context.Context, isoCode string, cutoff time.Time) ([]OpenAQLocation, error) {
+func (c *OpenAQClientImpl) getLocations(ctx context.Context, lat, lon float64, cutoff time.Time) ([]OpenAQLocation, error) {
 	recent := make([]OpenAQLocation, 0, openAQMaxLocations)
 	for page := 1; page <= openAQMaxPages && len(recent) < openAQMaxLocations; page++ {
-		locations, err := c.getLocationsPage(ctx, isoCode, page)
+		locations, err := c.getLocationsPage(ctx, lat, lon, page)
 		if err != nil {
 			return nil, err
 		}
@@ -171,10 +171,10 @@ func (c *OpenAQClientImpl) getLocations(ctx context.Context, isoCode string, cut
 	return recent, nil
 }
 
-func (c *OpenAQClientImpl) getLocationsPage(ctx context.Context, isoCode string, page int) ([]OpenAQLocation, error) {
+func (c *OpenAQClientImpl) getLocationsPage(ctx context.Context, lat, lon float64, page int) ([]OpenAQLocation, error) {
 	path := fmt.Sprintf(
-		"/v3/locations?iso=%s&limit=%d&page=%d",
-		url.QueryEscape(strings.ToUpper(strings.TrimSpace(isoCode))),
+		"/v3/locations?coordinates=%f,%f&radius=%d&limit=%d&page=%d",
+		lat, lon, openAQMaxRadius,
 		openAQLocationsLimit,
 		page,
 	)

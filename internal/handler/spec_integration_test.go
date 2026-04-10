@@ -285,8 +285,8 @@ type openAQStub struct {
 	latestCount     atomic.Int32
 	probeCount      atomic.Int32
 
-	mu      sync.Mutex
-	lastISO string
+	mu              sync.Mutex
+	lastCoordinates string
 }
 
 func newOpenAQStub(t *testing.T, locations []openAQStubLocation, readings map[int][]openAQStubReading, locationsStatus, probeStatus int) *openAQStub {
@@ -308,7 +308,7 @@ func newOpenAQStub(t *testing.T, locations []openAQStubLocation, readings map[in
 		case r.URL.Path == "/v3/locations":
 			stub.locationsCount.Add(1)
 			stub.mu.Lock()
-			stub.lastISO = r.URL.Query().Get("iso")
+			stub.lastCoordinates = r.URL.Query().Get("coordinates")
 			stub.mu.Unlock()
 
 			if stub.locationsStatus != http.StatusOK {
@@ -342,10 +342,10 @@ func (s *openAQStub) URL() string {
 	return s.server.URL
 }
 
-func (s *openAQStub) LastISO() string {
+func (s *openAQStub) LastCoordinates() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lastISO
+	return s.lastCoordinates
 }
 
 type nominatimStub struct {
@@ -703,7 +703,8 @@ func TestSpecIntegration_Dashboard_AggregatesDataAndCachesUpstreamResponses(t *t
 	assert.Equal(t, beforeOpenAQ+1, app.openAQ.locationsCount.Load())
 	assert.Equal(t, beforeCurrency+1, app.currency.ratesCount.Load())
 
-	assert.Equal(t, "NO", app.openAQ.LastISO())
+	assert.Contains(t, app.openAQ.LastCoordinates(), "59.91")
+	assert.Contains(t, app.openAQ.LastCoordinates(), "10.75")
 
 	rec = app.Request(t, http.MethodGet, "/dashboards/"+reg.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

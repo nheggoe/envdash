@@ -19,7 +19,7 @@ func TestOpenAQClientImpl_GetAirQuality(t *testing.T) {
 	client := NewOpenAQClient(server.URL, config.OpenAQAPIKey.LookupOr("test-key"))
 	client.now = func() time.Time { return time.Date(2026, 4, 9, 12, 0, 0, 0, time.UTC) }
 
-	aq, err := client.GetAirQuality(t.Context(), "NO")
+	aq, err := client.GetAirQuality(t.Context(), 59.91, 10.75)
 	require.NoError(t, err)
 	require.NotEmpty(t, aq.Readings)
 
@@ -34,7 +34,7 @@ func TestOpenAQClientImpl_GetAirQuality_BadStatus(t *testing.T) {
 	defer server.Close()
 
 	client := NewOpenAQClient(server.URL, "test-key")
-	_, err := client.GetAirQuality(t.Context(), "NO")
+	_, err := client.GetAirQuality(t.Context(), 62.0, 10.0)
 	require.Error(t, err)
 
 	apiErr, ok := errors.AsType[*APIError](err)
@@ -47,7 +47,7 @@ func TestOpenAQClientImpl_GetAirQuality_Unauthorized(t *testing.T) {
 	defer server.Close()
 
 	client := NewOpenAQClient(server.URL, "bad-key")
-	_, err := client.GetAirQuality(t.Context(), "NO")
+	_, err := client.GetAirQuality(t.Context(), 62.0, 10.0)
 	require.Error(t, err)
 
 	apiErr, ok := errors.AsType[*APIError](err)
@@ -64,7 +64,7 @@ func TestOpenAQClientImpl_GetAirQuality_SendsAPIKey(t *testing.T) {
 	defer server.Close()
 
 	client := NewOpenAQClient(server.URL, "test-key")
-	aq, err := client.GetAirQuality(t.Context(), "NO")
+	aq, err := client.GetAirQuality(t.Context(), 62.0, 10.0)
 	require.NoError(t, err)
 	assert.Empty(t, aq.Readings)
 }

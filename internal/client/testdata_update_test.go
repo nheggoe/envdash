@@ -67,7 +67,10 @@ func fixtureProxy(t *testing.T, prefix, upstream string) *httptest.Server {
 		}
 
 		if res.StatusCode == http.StatusOK {
-			os.WriteFile(path, body, 0644)
+			if err := os.WriteFile(path, body, 0644); err != nil { //nolint:gosec
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 		}
 
 		w.Header().Set("Content-Type", res.Header.Get("Content-Type"))

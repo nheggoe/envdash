@@ -300,13 +300,8 @@ func invalidCountryError(name string) *ErrFailedRegistration {
 func normalizeISOCode(code string) (string, error) {
 	trimmed := strings.TrimSpace(code)
 	normalized := strings.ToUpper(trimmed)
-	if len(normalized) != 2 {
+	if !util.IsValidCountryCode(normalized) {
 		return "", invalidISOCodeError(trimmed)
-	}
-	for _, r := range normalized {
-		if r < 'A' || r > 'Z' {
-			return "", invalidISOCodeError(trimmed)
-		}
 	}
 	return normalized, nil
 }

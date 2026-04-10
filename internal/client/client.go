@@ -39,6 +39,8 @@ func (e *APIError) Unwrap() error {
 
 const maxErrorBodySize = 512
 
+var errHTTPResponseBody = errors.New("response body")
+
 func readResponseBody(res *http.Response) string {
 	body, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBodySize))
 	_, _ = io.Copy(io.Discard, res.Body)
@@ -48,7 +50,7 @@ func readResponseBody(res *http.Response) string {
 func newHTTPStatusError(service string, res *http.Response) *APIError {
 	body := readResponseBody(res)
 	if body != "" {
-		return &APIError{Service: service, StatusCode: res.StatusCode, Err: errors.New(body)}
+		return &APIError{Service: service, StatusCode: res.StatusCode, Err: fmt.Errorf("%w: %s", errHTTPResponseBody, body)}
 	}
 	return &APIError{Service: service, StatusCode: res.StatusCode}
 }

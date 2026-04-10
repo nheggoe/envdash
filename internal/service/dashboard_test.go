@@ -65,9 +65,16 @@ func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]
 
 type mockOpenAQClient struct{ mock.Mock }
 
-func (m *mockOpenAQClient) GetAirQuality(ctx context.Context, isoCode string) (client.OpenAQAirQuality, error) {
-	args := m.Called(ctx, isoCode)
+func (m *mockOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (client.OpenAQAirQuality, error) {
+	args := m.Called(ctx, lat, lon)
 	return args.Get(0).(client.OpenAQAirQuality), args.Error(1)
+}
+
+type mockNominatimClient struct{ mock.Mock }
+
+func (m *mockNominatimClient) Search(ctx context.Context, query string) (float64, float64, error) {
+	args := m.Called(ctx, query)
+	return args.Get(0).(float64), args.Get(1).(float64), args.Error(2)
 }
 
 type mockCurrencyClient struct{ mock.Mock }
@@ -118,8 +125,11 @@ func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {
 	meteoClient := new(mockMeteoClient)
 	meteoClient.On("GetForecast", mock.Anything, 62.0, 10.0).Return([]float64{1, 3, 5}, []float64{0.2, 0.4, 0.6}, nil)
 
+	nominatimClient := new(mockNominatimClient)
+	nominatimClient.On("Search", mock.Anything, "Oslo").Return(59.91, 10.75, nil)
+
 	openAQClient := new(mockOpenAQClient)
-	openAQClient.On("GetAirQuality", mock.Anything, "NO").Return(client.OpenAQAirQuality{
+	openAQClient.On("GetAirQuality", mock.Anything, 59.91, 10.75).Return(client.OpenAQAirQuality{
 		Readings: []client.OpenAQReading{
 			{Parameter: "pm25", Value: 12},
 			{Parameter: "pm10", Value: 18},
@@ -129,7 +139,7 @@ func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {
 	currencyClient := new(mockCurrencyClient)
 	currencyClient.On("GetRates", mock.Anything, "NOK").Return(model.Currency{Rates: map[string]float64{"EUR": 0.10, "USD": 0.11}}, nil)
 
-	svc := NewDashboardService(regRepo, countryClient, meteoClient, openAQClient, currencyClient, NoopNotifier())
+	svc := NewDashboardService(regRepo, countryClient, meteoClient, openAQClient, nominatimClient, currencyClient, NoopNotifier())
 
 	dashboard, err := svc.GetDashboard(t.Context(), "reg-1")
 	require.NoError(t, err)
@@ -171,8 +181,9 @@ func TestDashboardService_GetDashboard_UnknownAirQualityWhenNoUsableReadings(t *
 	}}, nil)
 
 	meteoClient := new(mockMeteoClient)
+	nominatimClient := new(mockNominatimClient)
 	openAQClient := new(mockOpenAQClient)
-	openAQClient.On("GetAirQuality", mock.Anything, "NO").Return(client.OpenAQAirQuality{
+	openAQClient.On("GetAirQuality", mock.Anything, 62.0, 10.0).Return(client.OpenAQAirQuality{
 		Readings: []client.OpenAQReading{
 			{Parameter: "pm25", Value: -9999},
 		},
@@ -180,7 +191,7 @@ func TestDashboardService_GetDashboard_UnknownAirQualityWhenNoUsableReadings(t *
 
 	currencyClient := new(mockCurrencyClient)
 
-	svc := NewDashboardService(regRepo, countryClient, meteoClient, openAQClient, currencyClient, NoopNotifier())
+	svc := NewDashboardService(regRepo, countryClient, meteoClient, openAQClient, nominatimClient, currencyClient, NoopNotifier())
 
 	dashboard, err := svc.GetDashboard(t.Context(), "reg-1")
 	require.NoError(t, err)

@@ -71,8 +71,8 @@ func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]
 
 type mockOpenAQClient struct{ mock.Mock }
 
-func (m *mockOpenAQClient) GetAirQuality(ctx context.Context, isoCode string) (OpenAQAirQuality, error) {
-	args := m.Called(ctx, isoCode)
+func (m *mockOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (OpenAQAirQuality, error) {
+	args := m.Called(ctx, lat, lon)
 	return args.Get(0).(OpenAQAirQuality), args.Error(1)
 }
 
@@ -129,16 +129,16 @@ func TestCachedOpenAQClient_GetAirQuality_DoesNotCacheErrors(t *testing.T) {
 	}
 
 	next := new(mockOpenAQClient)
-	next.On("GetAirQuality", mock.Anything, "NO").
+	next.On("GetAirQuality", mock.Anything, 62.0, 10.0).
 		Return(OpenAQAirQuality{}, fmt.Errorf("upstream down")).Once()
-	next.On("GetAirQuality", mock.Anything, "NO").
+	next.On("GetAirQuality", mock.Anything, 62.0, 10.0).
 		Return(expected, nil).Once()
 	client := NewCachedOpenAQClient(next, cache)
 
-	_, err := client.GetAirQuality(t.Context(), "NO")
+	_, err := client.GetAirQuality(t.Context(), 62.0, 10.0)
 	require.Error(t, err)
 
-	result, err := client.GetAirQuality(t.Context(), "NO")
+	result, err := client.GetAirQuality(t.Context(), 62.0, 10.0)
 	require.NoError(t, err)
 
 	next.AssertNumberOfCalls(t, "GetAirQuality", 2)
