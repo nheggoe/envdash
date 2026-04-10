@@ -57,7 +57,7 @@ example is provided in [`.env.example`](.env.example). Variables marked with `*`
 | Name       | Default             | Description                                                                                                               |
 |------------|---------------------|---------------------------------------------------------------------------------------------------------------------------|
 | `PREFIX`   | `/envdash/v1`       | The path prefix for all endpoints (e.g., `/envdash/v1/status`). Set to empty string to serve from root (e.g., `/status`). |
-| `BASE_URL` | `localhost:${PORT}` | Allows the Swagger UI to points to the correct yaml file when using domain name url. (e.g. `https://example.com`)         |
+| `BASE_URL` | `localhost:${PORT}` | Allows the API reference UI to point to the correct spec file when using a domain name URL. (e.g. `https://example.com`)  |
 
 ### Client Config
 
@@ -239,7 +239,7 @@ The following advanced features have been implemented:
 * Firestore-backed caching with TTL and automatic cache purging
 * Concurrent upstream API requests using [`errgroup`](https://pkg.go.dev/golang.org/x/sync/errgroup)
 * Startup health check that probes all upstream APIs and logs warnings for misconfigurations
-* Interactive Swagger UI served at `/spec`
+* Interactive API reference (Scalar) served at `/spec`
 
 ## Third-Party Dependencies
 
