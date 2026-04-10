@@ -9,10 +9,10 @@ import (
 )
 
 type errEnvVarRequired struct {
-	envVar envVar
+	envVar EnvVar
 }
 
-func newErrEnvVarRequire(envVar envVar) *errEnvVarRequired {
+func newErrEnvVarRequire(envVar EnvVar) *errEnvVarRequired {
 	return &errEnvVarRequired{
 		envVar: envVar,
 	}
@@ -25,7 +25,7 @@ func (err *errEnvVarRequired) Error() string {
 type Config struct {
 	Server   ServerConfig
 	Router   RouterConfig
-	Service  ServiceConfig
+	Client   ClientConfig
 	Response ResponseConfig
 	Database DatabaseConfig
 	Job      JobConfig
@@ -40,7 +40,7 @@ type ServerConfig struct {
 	LogLevel slog.Level
 }
 
-type ServiceConfig struct {
+type ClientConfig struct {
 	CountryAPIURL   string
 	OpenMeteoAPIURL string
 	OpenAQAPIURL    string
@@ -69,35 +69,35 @@ type JobConfig struct {
 // MustLoad loads the application's configuration and panics
 // if the loading process encounters an error.
 func MustLoad() Config {
-	p := port.lookupOrDefault("8080")
-	pfx := prefix.lookupOrDefault("/envdash/v1")
+	p := Port.LookupOrDefault()
+	pfx := Prefix.LookupOrDefault()
 
 	cfg := Config{
 		Server: ServerConfig{
 			Port:     p,
-			LogLevel: parse(logLevel, "INFO", parseLogLevel),
+			LogLevel: parse(LogLevel, defaults[LogLevel], parseLogLevel),
 		},
 		Router: RouterConfig{
 			Prefix:  pfx,
-			BaseURL: baseURL.lookupOrDefault("http://localhost:" + p + pfx),
+			BaseURL: BaseURL.LookupOr("http://localhost:" + p),
 		},
 		Response: ResponseConfig{
-			PrettyPrint: isTruthy(prettyPrint.lookupOrDefault("false")),
+			PrettyPrint: isTruthy(PrettyPrint.LookupOrDefault()),
 		},
-		Service: ServiceConfig{
-			CountryAPIURL:   countryApiUrl.lookupOrDefault("http://129.241.150.113:8080/v3.1"),
-			CurrencyAPIURL:  currencyApiUrl.lookupOrDefault("http://129.241.150.113:9090/currency"),
-			NominatimAPIURL: nominatimApiUrl.lookupOrDefault("https://nominatim.openstreetmap.org"),
-			OpenAQAPIURL:    openaqApiUrl.lookupOrDefault("https://api.openaq.org/v3"),
-			OpenAQAPIKey:    openaqApiKey.get(),
-			OpenMeteoAPIURL: openMeteoApiUrl.lookupOrDefault("https://api.open-meteo.com/v1"),
+		Client: ClientConfig{
+			CountryAPIURL:   CountryAPIURL.LookupOrDefault(),
+			CurrencyAPIURL:  CurrencyAPIURL.LookupOrDefault(),
+			NominatimAPIURL: NominatimAPIURL.LookupOrDefault(),
+			OpenAQAPIURL:    OpenAQAPIURL.LookupOrDefault(),
+			OpenAQAPIKey:    OpenAQAPIKey.Get(),
+			OpenMeteoAPIURL: OpenMeteoAPIURL.LookupOrDefault(),
 		},
 		Database: DatabaseConfig{
-			FirebaseProjectID:            firebaseProjectID.get(),
-			GoogleApplicationCredentials: googleApplicationCredentials.lookupOrDefault("service-account-file.json"),
+			FirebaseProjectID:            FirebaseProjectID.Get(),
+			GoogleApplicationCredentials: GoogleApplicationCredentials.LookupOrDefault(),
 		},
 		Job: JobConfig{
-			CachePurgeInterval: parse(cachePurgeInterval, "8h", parseDuration),
+			CachePurgeInterval: parse(CachePurgeInterval, defaults[CachePurgeInterval], parseDuration),
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
@@ -107,26 +107,26 @@ func MustLoad() Config {
 }
 
 func validateConfig(cfg Config) error {
-	if cfg.Service.CountryAPIURL == "" {
-		return newErrEnvVarRequire(countryApiUrl)
+	if cfg.Client.CountryAPIURL == "" {
+		return newErrEnvVarRequire(CurrencyAPIURL)
 	}
-	if cfg.Service.OpenMeteoAPIURL == "" {
-		return newErrEnvVarRequire(openMeteoApiUrl)
+	if cfg.Client.OpenMeteoAPIURL == "" {
+		return newErrEnvVarRequire(OpenMeteoAPIURL)
 	}
-	if cfg.Service.OpenAQAPIURL == "" {
-		return newErrEnvVarRequire(openaqApiUrl)
+	if cfg.Client.OpenAQAPIURL == "" {
+		return newErrEnvVarRequire(OpenAQAPIURL)
 	}
-	if cfg.Service.NominatimAPIURL == "" {
-		return newErrEnvVarRequire(nominatimApiUrl)
+	if cfg.Client.NominatimAPIURL == "" {
+		return newErrEnvVarRequire(NominatimAPIURL)
 	}
-	if cfg.Service.CurrencyAPIURL == "" {
-		return newErrEnvVarRequire(currencyApiUrl)
+	if cfg.Client.CurrencyAPIURL == "" {
+		return newErrEnvVarRequire(CurrencyAPIURL)
 	}
-	if cfg.Service.OpenAQAPIKey == "" {
-		return newErrEnvVarRequire(openaqApiKey)
+	if cfg.Client.OpenAQAPIKey == "" {
+		return newErrEnvVarRequire(OpenAQAPIKey)
 	}
 	if cfg.Database.FirebaseProjectID == "" {
-		return newErrEnvVarRequire(firebaseProjectID)
+		return newErrEnvVarRequire(FirebaseProjectID)
 	}
 	return nil
 }
@@ -152,8 +152,8 @@ func parseDuration(val string) (time.Duration, error) {
 	return time.ParseDuration(val)
 }
 
-func parse[T any](env envVar, defaultVal string, f func(string) (T, error)) T {
-	val := env.lookupOrDefault(defaultVal)
+func parse[T any](env EnvVar, defaultVal string, f func(string) (T, error)) T {
+	val := env.LookupOr(defaultVal)
 	res, err := f(val)
 	if err != nil {
 		log.Fatalf("failed to parse %s=%q: %v", env, val, err)

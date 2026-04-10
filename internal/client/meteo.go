@@ -3,24 +3,14 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 )
 
-var (
-	ErrInvalidCode = errors.New("invalid code")
-	ErrMeteoAPI    = errors.New("meteo API error")
-)
-
-// Interface
-
 type MeteoClient interface {
 	GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error)
 }
-
-// Implementation
 
 type MeteoClientImpl struct {
 	HTTPClient
@@ -32,8 +22,6 @@ func NewMeteoClient(baseURL string) *MeteoClientImpl {
 	}
 }
 
-// Internal response struct (external API shape)
-
 type meteoResponse struct {
 	Hourly struct {
 		Temperature []float64 `json:"temperature_2m"`
@@ -41,37 +29,36 @@ type meteoResponse struct {
 	} `json:"hourly"`
 }
 
-// GetForecast returns RAW hourly data (no aggregation)
-
 func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error) {
 	path := fmt.Sprintf(
-		"/forecast?latitude=%f&longitude=%f&hourly=temperature_2m,precipitation",
+		"/v1/forecast?latitude=%f&longitude=%f&hourly=temperature_2m,precipitation",
 		lat, lon,
 	)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("meteo request failed: %w", err)
+		return nil, nil, &APIError{Service: "meteo", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("%w: status %d", ErrMeteoAPI, res.StatusCode)
+		return nil, nil, newHTTPStatusError("meteo", res)
 	}
 
 	var data meteoResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return nil, nil, fmt.Errorf("decode meteo response: %w", err)
+		return nil, nil, &APIError{Service: "meteo", Err: err}
 	}
 
 	return data.Hourly.Temperature, data.Hourly.Precip, nil
 }
 
 func (c *MeteoClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/forecast?latitude=0&longitude=0&hourly=temperature_2m")
+	res, err := c.Get(ctx, "/v1/forecast?latitude=0&longitude=0&hourly=temperature_2m")
 	if err != nil {
 		slog.Error("meteo probe failed", "error", err)
 		return http.StatusServiceUnavailable
 	}
-	return code
+	defer res.Body.Close()
+	return res.StatusCode
 }

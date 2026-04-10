@@ -18,6 +18,7 @@ var startTime = time.Now()
 // services in the system.
 type HealthService interface {
 	ServiceHealth(ctx context.Context) model.ServiceHealth
+	ProbeUpstream(ctx context.Context)
 }
 
 // StatusChecker defines an interface for checking and retrieving the status of
@@ -108,6 +109,25 @@ func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 	_ = g.Wait() // all returns nil
 
 	return h
+}
+
+// ProbeUpstream runs a health check against all upstream APIs and logs warnings
+// for any that are unreachable. Intended to be called once at startup so
+// misconfigurations surface immediately in the logs.
+func (s HealthImpl) ProbeUpstream(ctx context.Context) {
+	h := s.ServiceHealth(ctx)
+	for name, status := range map[string]int{
+		"countries_api":   h.CountriesStatus,
+		"meteo_api":       h.MeteoStatus,
+		"openaq_api":      h.OpenAQStatus,
+		"nominatim_api":   h.NominatimStatus,
+		"currency_api":    h.CurrencyStatus,
+		"notification_db": h.NotificationStatus,
+	} {
+		if status != http.StatusOK {
+			slog.Warn("upstream dependency unhealthy at startup", "service", name, "status", status)
+		}
+	}
 }
 
 // webhookCount returns the total webhook count, logging and returning 0 on error.

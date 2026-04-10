@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -139,17 +140,17 @@ func newCountriesStub(t *testing.T, records map[string]model.Country, lookupStat
 
 	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasPrefix(r.URL.Path, "/alpha/"):
+		case strings.HasPrefix(r.URL.Path, "/v3.1/alpha/"):
 			stub.probeCount.Add(1)
 			writeStubJSON(w, stub.probeStatus, map[string]any{"status": "ok"})
-		case strings.HasPrefix(r.URL.Path, "/name/"):
+		case strings.HasPrefix(r.URL.Path, "/v3.1/name/"):
 			stub.lookupCount.Add(1)
 			if stub.lookupStatus != http.StatusOK {
 				w.WriteHeader(stub.lookupStatus)
 				return
 			}
 
-			name, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/name/"))
+			name, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/v3.1/name/"))
 			if err != nil {
 				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 				return
@@ -163,7 +164,7 @@ func newCountriesStub(t *testing.T, records map[string]model.Country, lookupStat
 				}
 			}
 			writeStubJSON(w, http.StatusOK, countries)
-		case r.URL.Path == "/alpha":
+		case r.URL.Path == "/v3.1/alpha":
 			stub.lookupCount.Add(1)
 			if stub.lookupStatus != http.StatusOK {
 				w.WriteHeader(stub.lookupStatus)
@@ -213,7 +214,7 @@ func newMeteoStub(t *testing.T, temperatures, precipitations []float64, forecast
 	}
 
 	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/forecast" {
+		if r.URL.Path != "/v1/forecast" {
 			http.NotFound(w, r)
 			return
 		}
@@ -247,64 +248,89 @@ func (s *meteoStub) URL() string {
 	return s.server.URL
 }
 
-type openAQSensor struct {
-	Parameter string  `json:"parameter"`
-	LastValue float64 `json:"lastValue"`
+type openAQStubParameter struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
-type openAQLocation struct {
-	Sensors []openAQSensor `json:"sensors"`
+type openAQStubSensor struct {
+	ID        int                `json:"id"`
+	Name      string             `json:"name"`
+	Parameter openAQStubParameter `json:"parameter"`
+}
+
+type openAQStubDateTime struct {
+	UTC string `json:"utc"`
+}
+
+type openAQStubLocation struct {
+	ID           int                  `json:"id"`
+	Name         string               `json:"name"`
+	Sensors      []openAQStubSensor   `json:"sensors"`
+	DatetimeLast *openAQStubDateTime  `json:"datetimeLast,omitempty"`
+}
+
+type openAQStubReading struct {
+	SensorsID int     `json:"sensorsId"`
+	Value     float64 `json:"value"`
 }
 
 type openAQStub struct {
 	server          *httptest.Server
-	locations       []openAQLocation
+	locations       []openAQStubLocation
+	readings        map[int][]openAQStubReading
 	locationsStatus int
 	probeStatus     int
 	locationsCount  atomic.Int32
+	latestCount     atomic.Int32
 	probeCount      atomic.Int32
 
 	mu              sync.Mutex
 	lastCoordinates string
-	lastRadius      string
 }
 
-func newOpenAQStub(t *testing.T, locations []openAQLocation, locationsStatus, probeStatus int) *openAQStub {
+func newOpenAQStub(t *testing.T, locations []openAQStubLocation, readings map[int][]openAQStubReading, locationsStatus, probeStatus int) *openAQStub {
 	t.Helper()
 
 	stub := &openAQStub{
 		locations:       locations,
+		readings:        readings,
 		locationsStatus: defaultStatus(locationsStatus),
 		probeStatus:     defaultStatus(probeStatus),
 	}
 
 	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/locations" {
-			http.NotFound(w, r)
-			return
-		}
-
-		if r.URL.Query().Get("limit") == "1" {
+		switch {
+		case r.URL.Path == "/v3/locations" && r.URL.Query().Get("limit") == "1":
 			stub.probeCount.Add(1)
 			writeStubJSON(w, stub.probeStatus, map[string]any{"status": "ok"})
-			return
+
+		case r.URL.Path == "/v3/locations":
+			stub.locationsCount.Add(1)
+			stub.mu.Lock()
+			stub.lastCoordinates = r.URL.Query().Get("coordinates")
+			stub.mu.Unlock()
+
+			if stub.locationsStatus != http.StatusOK {
+				w.WriteHeader(stub.locationsStatus)
+				return
+			}
+			writeStubJSON(w, http.StatusOK, map[string]any{"results": stub.locations})
+
+		case strings.HasPrefix(r.URL.Path, "/v3/locations/") && strings.HasSuffix(r.URL.Path, "/latest"):
+			stub.latestCount.Add(1)
+			idStr := strings.TrimPrefix(r.URL.Path, "/v3/locations/")
+			idStr = strings.TrimSuffix(idStr, "/latest")
+			id, err := strconv.Atoi(idStr)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			writeStubJSON(w, http.StatusOK, map[string]any{"results": stub.readings[id]})
+
+		default:
+			http.NotFound(w, r)
 		}
-
-		stub.locationsCount.Add(1)
-
-		stub.mu.Lock()
-		stub.lastCoordinates = r.URL.Query().Get("coordinates")
-		stub.lastRadius = r.URL.Query().Get("radius")
-		stub.mu.Unlock()
-
-		if stub.locationsStatus != http.StatusOK {
-			w.WriteHeader(stub.locationsStatus)
-			return
-		}
-
-		writeStubJSON(w, http.StatusOK, map[string]any{
-			"results": stub.locations,
-		})
 	}))
 
 	t.Cleanup(stub.server.Close)
@@ -316,10 +342,10 @@ func (s *openAQStub) URL() string {
 	return s.server.URL
 }
 
-func (s *openAQStub) LastQuery() (coordinates, radius string) {
+func (s *openAQStub) LastCoordinates() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lastCoordinates, s.lastRadius
+	return s.lastCoordinates
 }
 
 type nominatimStub struct {
@@ -380,7 +406,7 @@ func newCurrencyStub(t *testing.T, rates map[string]float64, ratesStatus, probeS
 	}
 
 	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/NOK" && r.URL.Query().Get("targets") == "EUR" {
+		if r.URL.Path == "/currency/NOK" && r.URL.Query().Get("targets") == "EUR" {
 			stub.probeCount.Add(1)
 			if stub.probeStatus != http.StatusOK {
 				w.WriteHeader(stub.probeStatus)
@@ -397,7 +423,6 @@ func newCurrencyStub(t *testing.T, rates map[string]float64, ratesStatus, probeS
 		}
 
 		writeStubJSON(w, http.StatusOK, model.Currency{
-			Base:  strings.TrimPrefix(r.URL.Path, "/"),
 			Rates: stub.rates,
 		})
 	}))
@@ -423,7 +448,8 @@ type specAppOptions struct {
 	MeteoStatus        int
 	MeteoProbe         int
 
-	OpenAQLocations []openAQLocation
+	OpenAQLocations []openAQStubLocation
+	OpenAQReadings  map[int][]openAQStubReading
 	OpenAQStatus    int
 	OpenAQProbe     int
 
@@ -465,20 +491,22 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 	}
 
 	openAQLocations := opts.OpenAQLocations
+	openAQReadings := opts.OpenAQReadings
+	recentUTC := &openAQStubDateTime{UTC: time.Now().UTC().Format(time.RFC3339)}
 	if openAQLocations == nil {
-		openAQLocations = []openAQLocation{
-			{
-				Sensors: []openAQSensor{
-					{Parameter: "pm25", LastValue: 10},
-					{Parameter: "pm10", LastValue: 20},
-				},
-			},
-			{
-				Sensors: []openAQSensor{
-					{Parameter: "pm25", LastValue: 14},
-					{Parameter: "pm10", LastValue: 16},
-				},
-			},
+		openAQLocations = []openAQStubLocation{
+			{ID: 1, Name: "Station A", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
+				{ID: 10, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
+				{ID: 11, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
+			}},
+			{ID: 2, Name: "Station B", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
+				{ID: 20, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
+				{ID: 21, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
+			}},
+		}
+		openAQReadings = map[int][]openAQStubReading{
+			1: {{SensorsID: 10, Value: 10}, {SensorsID: 11, Value: 20}},
+			2: {{SensorsID: 20, Value: 14}, {SensorsID: 21, Value: 16}},
 		}
 	}
 
@@ -492,7 +520,7 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 
 	countries := newCountriesStub(t, countriesData, opts.CountriesStatus, opts.CountriesProbe)
 	meteo := newMeteoStub(t, temps, precs, opts.MeteoStatus, opts.MeteoProbe)
-	openAQ := newOpenAQStub(t, openAQLocations, opts.OpenAQStatus, opts.OpenAQProbe)
+	openAQ := newOpenAQStub(t, openAQLocations, openAQReadings, opts.OpenAQStatus, opts.OpenAQProbe)
 	nominatim := newNominatimStub(t, opts.NominatimProbe)
 	currency := newCurrencyStub(t, currencyRates, opts.CurrencyStatus, opts.CurrencyProbe)
 	webhooks := newWebhookRecorder(t)
@@ -505,7 +533,7 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 
 	response.SetPrettyPrint(false)
 
-	services := service.InitServices(config.ServiceConfig{
+	services := service.InitServices(config.ClientConfig{
 		CountryAPIURL:   countries.URL(),
 		OpenMeteoAPIURL: meteo.URL(),
 		OpenAQAPIURL:    openAQ.URL(),
@@ -675,9 +703,8 @@ func TestSpecIntegration_Dashboard_AggregatesDataAndCachesUpstreamResponses(t *t
 	assert.Equal(t, beforeOpenAQ+1, app.openAQ.locationsCount.Load())
 	assert.Equal(t, beforeCurrency+1, app.currency.ratesCount.Load())
 
-	coordinates, radius := app.openAQ.LastQuery()
-	assert.Equal(t, "50000", radius)
-	assert.NotEmpty(t, coordinates)
+	assert.Contains(t, app.openAQ.LastCoordinates(), "59.91")
+	assert.Contains(t, app.openAQ.LastCoordinates(), "10.75")
 
 	rec = app.Request(t, http.MethodGet, "/dashboards/"+reg.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -725,7 +752,8 @@ func TestSpecIntegration_Dashboard_WorksWhenRegistrationUsesCountryOrIsoCodeOnly
 func TestSpecIntegration_Dashboard_NoStationsAndPartialFailures(t *testing.T) {
 	t.Run("no OpenAQ stations returns unknown air quality", func(t *testing.T) {
 		app := newSpecApp(t, specAppOptions{
-			OpenAQLocations: []openAQLocation{},
+			OpenAQLocations: []openAQStubLocation{},
+			OpenAQReadings:  map[int][]openAQStubReading{},
 		})
 
 		reg := app.CreateRegistration(t, `{
@@ -875,20 +903,21 @@ func TestSpecIntegration_Notifications_LifecyclePayloads(t *testing.T) {
 }
 
 func TestSpecIntegration_Notifications_ThresholdPayloadsArePerMatchingWebhook(t *testing.T) {
+	recentUTC := &openAQStubDateTime{UTC: time.Now().UTC().Format(time.RFC3339)}
 	app := newSpecApp(t, specAppOptions{
-		OpenAQLocations: []openAQLocation{
-			{
-				Sensors: []openAQSensor{
-					{Parameter: "pm25", LastValue: 36},
-					{Parameter: "pm10", LastValue: 18},
-				},
-			},
-			{
-				Sensors: []openAQSensor{
-					{Parameter: "pm25", LastValue: 44},
-					{Parameter: "pm10", LastValue: 22},
-				},
-			},
+		OpenAQLocations: []openAQStubLocation{
+			{ID: 1, Name: "Station A", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
+				{ID: 10, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
+				{ID: 11, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
+			}},
+			{ID: 2, Name: "Station B", DatetimeLast: recentUTC, Sensors: []openAQStubSensor{
+				{ID: 20, Name: "pm25 µg/m³", Parameter: openAQStubParameter{ID: 2, Name: "pm25"}},
+				{ID: 21, Name: "pm10 µg/m³", Parameter: openAQStubParameter{ID: 1, Name: "pm10"}},
+			}},
+		},
+		OpenAQReadings: map[int][]openAQStubReading{
+			1: {{SensorsID: 10, Value: 36}, {SensorsID: 11, Value: 18}},
+			2: {{SensorsID: 20, Value: 44}, {SensorsID: 21, Value: 22}},
 		},
 	})
 

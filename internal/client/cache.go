@@ -22,6 +22,7 @@ const (
 	countryCacheTTL    = 24 * time.Hour
 	forecastCacheTTL   = 15 * time.Minute
 	airQualityCacheTTL = 10 * time.Minute
+	nominatimCacheTTL  = 24 * time.Hour
 	currencyCacheTTL   = 1 * time.Hour
 )
 
@@ -52,7 +53,7 @@ func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (model
 			return model.Country{}, err
 		}
 		if len(countries) == 0 {
-			return model.Country{}, NewErrCountryLookup(fmt.Sprintf("invalid ISO 3166-1 alpha-2 code: %q", code))
+			return model.Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, code)}
 		}
 		return countries[0], nil
 	})
@@ -125,30 +126,49 @@ type CachedOpenAQClient struct {
 	group singleflight.Group
 }
 
-type cachedAirQuality struct {
-	PM25 float64 `json:"pm25"`
-	PM10 float64 `json:"pm10"`
-}
-
 func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenAQClient {
 	return &CachedOpenAQClient{next: next, cache: cache}
 }
 
-func (c *CachedOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (float64, float64, error) {
+func (c *CachedOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) (OpenAQAirQuality, error) {
 	key := fmt.Sprintf("aq:%s:%s", formatCoordinate(lat), formatCoordinate(lon))
 
-	aq, err := doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) (cachedAirQuality, error) {
-		pm25, pm10, err := c.next.GetAirQuality(ctx, lat, lon)
+	return doCachedJSON(ctx, c.cache, &c.group, key, airQualityCacheTTL, func(ctx context.Context) (OpenAQAirQuality, error) {
+		return c.next.GetAirQuality(ctx, lat, lon)
+	})
+}
+
+// ==================== Nominatim ====================
+
+type cachedCoordinates struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+type CachedNominatimClient struct {
+	next  NominatimClient
+	cache repo.CacheRepo
+	group singleflight.Group
+}
+
+func NewCachedNominatimClient(next NominatimClient, cache repo.CacheRepo) *CachedNominatimClient {
+	return &CachedNominatimClient{next: next, cache: cache}
+}
+
+func (c *CachedNominatimClient) Search(ctx context.Context, query string) (float64, float64, error) {
+	key := "nominatim:" + url.QueryEscape(strings.ToLower(strings.TrimSpace(query)))
+
+	coords, err := doCachedJSON(ctx, c.cache, &c.group, key, nominatimCacheTTL, func(ctx context.Context) (cachedCoordinates, error) {
+		lat, lon, err := c.next.Search(ctx, query)
 		if err != nil {
-			return cachedAirQuality{}, err
+			return cachedCoordinates{}, err
 		}
-		return cachedAirQuality{PM25: pm25, PM10: pm10}, nil
+		return cachedCoordinates{Lat: lat, Lon: lon}, nil
 	})
 	if err != nil {
-		return -1, -1, err
+		return 0, 0, err
 	}
-
-	return aq.PM25, aq.PM10, nil
+	return coords.Lat, coords.Lon, nil
 }
 
 // ==================== Currency ====================
@@ -160,12 +180,7 @@ type CachedCurrencyClient struct {
 }
 
 func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...string) error {
-	for _, code := range currencyCodes {
-		if _, err := c.GetRates(ctx, code); err != nil {
-			return fmt.Errorf("%w: %q", ErrInvalidCurrency, code)
-		}
-	}
-	return nil
+	return ValidateCurrencies(ctx, c, currencyCodes...)
 }
 
 func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
@@ -227,12 +242,17 @@ func doCachedJSON[T any](
 
 func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string) (T, bool) {
 	raw, ok, err := cache.GetCache(ctx, key)
-	if err != nil || !ok {
+	if err != nil {
+		slog.Debug("cache get failed", "key", key, "error", err)
+		return zeroValue[T](), false
+	}
+	if !ok {
 		return zeroValue[T](), false
 	}
 
 	var value T
 	if err := json.Unmarshal(raw, &value); err != nil {
+		slog.Warn("cache unmarshal failed", "key", key, "error", err)
 		return zeroValue[T](), false
 	}
 	return value, true
@@ -241,6 +261,7 @@ func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string)
 func setCachedJSON(ctx context.Context, cache repo.CacheRepo, key string, value any, ttl time.Duration) {
 	raw, err := json.Marshal(value)
 	if err != nil {
+		slog.Warn("cache marshal failed", "key", key, "error", err)
 		return
 	}
 	if err := cache.SetCache(ctx, key, raw, ttl); err != nil {

@@ -16,7 +16,7 @@ type Services struct {
 }
 
 // InitServices initializes and returns all services required by the application using the provided configuration.
-func InitServices(cfg config.ServiceConfig, repos repo.Repositories, db Pinger) Services {
+func InitServices(cfg config.ClientConfig, repos repo.Repositories, db Pinger) Services {
 	rawCountryClient := client.NewCountriesClient(cfg.CountryAPIURL)
 	rawMeteoClient := client.NewMeteoClient(cfg.OpenMeteoAPIURL)
 	rawOpenAQClient := client.NewOpenAQClient(cfg.OpenAQAPIURL, cfg.OpenAQAPIKey)
@@ -26,6 +26,7 @@ func InitServices(cfg config.ServiceConfig, repos repo.Repositories, db Pinger) 
 	countryClient := client.NewCachedCountryClient(rawCountryClient, repos.Cache)
 	meteoClient := client.NewCachedMeteoClient(rawMeteoClient, repos.Cache)
 	openAQClient := client.NewCachedOpenAQClient(rawOpenAQClient, repos.Cache)
+	nominatimClient := client.NewCachedNominatimClient(rawNominatimClient, repos.Cache)
 	currencyClient := client.NewCachedCurrencyClient(rawCurrencyClient, repos.Cache)
 
 	notificationService := NewNotificationService(repos.Notification)
@@ -36,6 +37,7 @@ func InitServices(cfg config.ServiceConfig, repos repo.Repositories, db Pinger) 
 		countryClient,
 		meteoClient,
 		openAQClient,
+		nominatimClient,
 		currencyClient,
 		notificationService,
 	)

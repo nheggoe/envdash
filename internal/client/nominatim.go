@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,11 +13,8 @@ import (
 )
 
 var (
-	ErrNominatimRequestFailed = fmt.Errorf("nominatim request failed")
-	ErrNominatimBadStatus     = fmt.Errorf("nominatim bad status")
-	ErrNominatimDecodeFailed  = fmt.Errorf("nominatim decode failed")
-	ErrNominatimEmptyQuery    = fmt.Errorf("nominatim query cannot be empty")
-	ErrNominatimNoResults     = fmt.Errorf("nominatim no results found")
+	ErrNominatimEmptyQuery = errors.New("query cannot be empty")
+	ErrNominatimNoResults  = errors.New("no results found")
 )
 
 type NominatimClient interface {
@@ -43,7 +41,7 @@ type nominatimResponse []struct {
 
 func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64, float64, error) {
 	if query == "" {
-		return 0, 0, ErrNominatimEmptyQuery
+		return 0, 0, &APIError{Service: "nominatim", Err: ErrNominatimEmptyQuery}
 	}
 
 	data, err := c.fetchCoordinates(ctx, query)
@@ -51,16 +49,16 @@ func (c *NominatimClientImpl) Search(ctx context.Context, query string) (float64
 		return 0, 0, err
 	}
 	if len(data) == 0 {
-		return 0, 0, ErrNominatimNoResults
+		return 0, 0, &APIError{Service: "nominatim", Err: ErrNominatimNoResults}
 	}
 
 	lat, err := strconv.ParseFloat(data[0].Lat, 64)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, &APIError{Service: "nominatim", Err: err}
 	}
 	lon, err := strconv.ParseFloat(data[0].Lon, 64)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, &APIError{Service: "nominatim", Err: err}
 	}
 	return lat, lon, nil
 }
@@ -70,26 +68,27 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNominatimRequestFailed, err)
+		return nil, &APIError{Service: "nominatim", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: status %d", ErrNominatimBadStatus, res.StatusCode)
+		return nil, newHTTPStatusError("nominatim", res)
 	}
 
 	var data nominatimResponse
 	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNominatimDecodeFailed, err)
+		return nil, &APIError{Service: "nominatim", Err: err}
 	}
 	return data, nil
 }
 
 func (c *NominatimClientImpl) Status(ctx context.Context) int {
-	code, err := c.Probe(ctx, "/search?q=Oslo&format=json&limit=1")
+	res, err := c.Get(ctx, "/search?q=Oslo&format=json&limit=1")
 	if err != nil {
 		slog.Error("nominatim probe failed", "error", err)
 		return http.StatusServiceUnavailable
 	}
-	return code
+	defer res.Body.Close()
+	return res.StatusCode
 }

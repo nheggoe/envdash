@@ -122,7 +122,7 @@ func newStubCountryResolver() *stubCountryResolver {
 func (r *stubCountryResolver) GetByCode(_ context.Context, code string) (model.Country, error) {
 	c, ok := r.countries[code]
 	if !ok {
-		return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", code))
+		return model.Country{}, &client.APIError{Service: "country", Err: fmt.Errorf("%w: %q", client.ErrCountryNotFound, code)}
 	}
 	return c, nil
 }
@@ -133,7 +133,7 @@ func (r *stubCountryResolver) GetByName(_ context.Context, name string) (model.C
 			return c, nil
 		}
 	}
-	return model.Country{}, client.NewErrCountryLookup(fmt.Sprintf("country not found: %q", name))
+	return model.Country{}, &client.APIError{Service: "country", Err: fmt.Errorf("%w: %q", client.ErrCountryNotFound, name)}
 }
 
 type recordedNotification struct {
@@ -238,6 +238,26 @@ func TestRegistrationService_Create(t *testing.T) {
 				t.Fatal("expected normalized isoCode to be stored")
 			}
 		})
+	}
+}
+
+func TestRegistrationService_Create_InvalidISOCode(t *testing.T) {
+	svc := NewRegistrationService(newInMemoryRegistrationRepo(), NoopNotifier(), newStubCountryResolver(), &noopCurrencyValidator{})
+
+	_, err := svc.Create(t.Context(), model.Registration{
+		IsoCode:  "j",
+		Features: &model.Features{Temperature: true},
+	})
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+
+	failedErr, ok := errors.AsType[*ErrFailedRegistration](err)
+	if !ok {
+		t.Fatalf("expected ErrFailedRegistration, got %T: %v", err, err)
+	}
+	if failedErr.Error() != `isoCode "j" is invalid` {
+		t.Fatalf("expected invalid isoCode message, got %q", failedErr.Error())
 	}
 }
 

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 var ErrRegistrationNotFound = errors.New("registration not found")
@@ -72,10 +74,7 @@ func NewRegistrationService(repo repo.RegistrationRepo, notifier Notifier, count
 // ErrRegistrationNotFound if the ID does not exist, or
 // ErrFailedRegistration if neither country nor isoCode is provided.
 func (svc *RegistrationImpl) Set(ctx context.Context, id string, reg model.Registration) error {
-	if err := svc.normalizeRegistration(ctx, &reg); err != nil {
-		return err
-	}
-	if err := svc.validateRegistration(ctx, reg); err != nil {
+	if err := svc.normalizeAndValidate(ctx, &reg); err != nil {
 		return err
 	}
 
@@ -96,11 +95,7 @@ func (svc *RegistrationImpl) Set(ctx context.Context, id string, reg model.Regis
 // Create inserts a new registration into the repository and triggers a
 // notification event. Returns the created registration or an error.
 func (svc *RegistrationImpl) Create(ctx context.Context, reg model.Registration) (model.Registration, error) {
-	if err := svc.normalizeRegistration(ctx, &reg); err != nil {
-		return model.Registration{}, err
-	}
-
-	if err := svc.validateRegistration(ctx, reg); err != nil {
+	if err := svc.normalizeAndValidate(ctx, &reg); err != nil {
 		return model.Registration{}, err
 	}
 
@@ -232,24 +227,39 @@ func (svc *RegistrationImpl) DeleteMany(ctx context.Context, ids []string) error
 	return nil
 }
 
-func (svc *RegistrationImpl) normalizeRegistration(ctx context.Context, reg *model.Registration) error {
-	normalizedCountry, normalizedISOCode, err := svc.normalizeCountry(ctx, reg.Country, reg.IsoCode)
-	if err != nil {
-		return err
-	}
-	reg.Country = normalizedCountry
-	reg.IsoCode = normalizedISOCode
-	return nil
+func (svc *RegistrationImpl) normalizeAndValidate(ctx context.Context, reg *model.Registration) error {
+	g, gCtx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
+		normalizedCountry, normalizedISOCode, err := svc.normalizeCountry(gCtx, reg.Country, reg.IsoCode)
+		if err != nil {
+			return err
+		}
+		reg.Country = normalizedCountry
+		reg.IsoCode = normalizedISOCode
+		return nil
+	})
+
+	g.Go(func() error {
+		return svc.validateCurrencies(gCtx, reg)
+	})
+
+	return g.Wait()
 }
 
-func (svc *RegistrationImpl) validateRegistration(ctx context.Context, reg model.Registration) error {
-	if reg.Features != nil {
-		if err := svc.currencyValidator.Validate(ctx, reg.Features.TargetCurrencies...); err != nil {
-			return &ErrFailedRegistration{reason: err.Error()}
-		}
+func (svc *RegistrationImpl) validateCurrencies(ctx context.Context, reg *model.Registration) error {
+	if reg.Features == nil || len(reg.Features.TargetCurrencies) == 0 {
+		return nil
 	}
 
-	return nil
+	err := svc.currencyValidator.Validate(ctx, reg.Features.TargetCurrencies...)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, client.ErrCurrencyInvalid) {
+		return &ErrFailedRegistration{reason: err.Error()}
+	}
+	return fmt.Errorf("validate currencies: %w", err)
 }
 
 // normalizeCountry resolves the canonical country name and ISO code.
@@ -283,13 +293,35 @@ func (svc *RegistrationImpl) normalizeCountry(ctx context.Context, country, isoC
 	return resolved.Name.Common, resolved.CCA2, nil
 }
 
+func invalidISOCodeError(code string) *ErrFailedRegistration {
+	return &ErrFailedRegistration{reason: fmt.Sprintf("isoCode %q is invalid", strings.TrimSpace(code))}
+}
+
+func invalidCountryError(name string) *ErrFailedRegistration {
+	return &ErrFailedRegistration{reason: fmt.Sprintf("country %q is invalid", strings.TrimSpace(name))}
+}
+
+func normalizeISOCode(code string) (string, error) {
+	trimmed := strings.TrimSpace(code)
+	normalized := strings.ToUpper(trimmed)
+	if !util.IsValidCountryCode(normalized) {
+		return "", invalidISOCodeError(trimmed)
+	}
+	return normalized, nil
+}
+
 func (svc *RegistrationImpl) resolveByCode(ctx context.Context, code string) (model.Country, error) {
-	c, err := svc.countryResolver.GetByCode(ctx, code)
+	normalized, err := normalizeISOCode(code)
 	if err != nil {
-		if lookupErr, ok := errors.AsType[*client.ErrCountryLookup](err); ok {
-			return model.Country{}, &ErrFailedRegistration{reason: lookupErr.Error()}
-		}
 		return model.Country{}, err
+	}
+
+	c, err := svc.countryResolver.GetByCode(ctx, normalized)
+	if err != nil {
+		if errors.Is(err, client.ErrCountryNotFound) {
+			return model.Country{}, invalidISOCodeError(normalized)
+		}
+		return model.Country{}, fmt.Errorf("resolve country by code %q: %w", normalized, err)
 	}
 	return c, nil
 }
@@ -297,10 +329,10 @@ func (svc *RegistrationImpl) resolveByCode(ctx context.Context, code string) (mo
 func (svc *RegistrationImpl) resolveByName(ctx context.Context, name string) (model.Country, error) {
 	c, err := svc.countryResolver.GetByName(ctx, name)
 	if err != nil {
-		if lookupErr, ok := errors.AsType[*client.ErrCountryLookup](err); ok {
-			return model.Country{}, &ErrFailedRegistration{reason: lookupErr.Error()}
+		if errors.Is(err, client.ErrCountryNotFound) {
+			return model.Country{}, invalidCountryError(name)
 		}
-		return model.Country{}, err
+		return model.Country{}, fmt.Errorf("resolve country by name %q: %w", name, err)
 	}
 	return c, nil
 }

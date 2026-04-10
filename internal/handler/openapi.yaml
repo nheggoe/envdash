@@ -628,18 +628,26 @@ components:
 
     AirQuality:
       type: object
+      description: >
+        Aggregated air quality from OpenAQ monitoring stations within
+        25 km of the country's capital (geocoded via Nominatim).
+        Returns -1 values and "unknown" level when no stations are found.
       properties:
         pm25:
           type: number
           format: double
+          description: Mean PM2.5 across nearby stations (µg/m³)
           example: 3.2
         pm10:
           type: number
           format: double
+          description: Mean PM10 across nearby stations (µg/m³)
           example: 8.1
         level:
           type: string
-          example: good
+          description: EPA AQI category based on PM2.5
+          enum: [ Good, Moderate, Unhealthy for Sensitive Groups, Unhealthy, Very Unhealthy, Hazardous, unknown ]
+          example: Good
 
     Coordinates:
       type: object

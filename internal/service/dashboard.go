@@ -5,6 +5,8 @@ import (
 	"envdash/internal/util"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -40,12 +42,13 @@ type DashboardService interface {
 // - external API clients
 // - notifier (webhooks)
 type dashboardService struct {
-	regRepo        repo.RegistrationRepo
-	countryClient  client.CountryClient
-	meteoClient    client.MeteoClient
-	openAQClient   client.OpenAQClient
-	currencyClient client.CurrencyClient
-	notifier       Notifier
+	regRepo         repo.RegistrationRepo
+	countryClient   client.CountryClient
+	meteoClient     client.MeteoClient
+	openAQClient    client.OpenAQClient
+	nominatimClient client.NominatimClient
+	currencyClient  client.CurrencyClient
+	notifier        Notifier
 }
 
 // NewDashboardService initializes a new dashboard service with all dependencies
@@ -54,6 +57,7 @@ func NewDashboardService(
 	countryClient client.CountryClient,
 	meteoClient client.MeteoClient,
 	openAQClient client.OpenAQClient,
+	nominatimClient client.NominatimClient,
 	currencyClient client.CurrencyClient,
 	notifier Notifier,
 ) DashboardService {
@@ -62,15 +66,17 @@ func NewDashboardService(
 	check("country client", countryClient)
 	check("Meteo client", meteoClient)
 	check("OpenAQ client", openAQClient)
+	check("Nominatim client", nominatimClient)
 	check("currency client", currencyClient)
 	check("notifier", notifier)
 	return &dashboardService{
-		regRepo:        regRepo,
-		countryClient:  countryClient,
-		meteoClient:    meteoClient,
-		openAQClient:   openAQClient,
-		currencyClient: currencyClient,
-		notifier:       notifier,
+		regRepo:         regRepo,
+		countryClient:   countryClient,
+		meteoClient:     meteoClient,
+		openAQClient:    openAQClient,
+		nominatimClient: nominatimClient,
+		currencyClient:  currencyClient,
+		notifier:        notifier,
 	}
 }
 
@@ -97,7 +103,6 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		reg.IsoCode = country.CCA2
 	}
 
-	// Ensure we have valid coordinates before using them
 	if len(country.LatLng) < minCoordinates {
 		return model.Dashboard{}, ErrInvalidCoordinates
 	}
@@ -107,7 +112,6 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 
 	timeStamp := time.Now()
 
-	// Initialize response
 	dashboard := model.Dashboard{
 		Country:       reg.Country,
 		IsoCode:       reg.IsoCode,
@@ -115,13 +119,11 @@ func (s *dashboardService) GetDashboard(ctx context.Context, id string) (model.D
 		LastRetrieval: util.FormatTime(timeStamp),
 	}
 
-	// Populate dashboard fields step by step
 	s.populateCountryData(&dashboard, reg, country, lat, lon)
 
-	// fetch weather, AQ, and currency concurrently (all depend on lat/lon from the country fetch above)
 	g, gCtx := errgroup.WithContext(ctx)
 	g.Go(func() error { s.populateWeather(gCtx, &dashboard, reg, lat, lon); return nil })
-	g.Go(func() error { s.populateAirQuality(gCtx, &dashboard, reg, lat, lon); return nil })
+	g.Go(func() error { s.populateAirQuality(gCtx, &dashboard, reg, country, lat, lon); return nil })
 	g.Go(func() error { s.populateCurrency(gCtx, &dashboard, reg, country); return nil })
 	_ = g.Wait()
 
@@ -174,37 +176,71 @@ func (s *dashboardService) populateWeather(
 
 	temps, precs, err := s.meteoClient.GetForecast(ctx, lat, lon)
 	if err != nil {
+		slog.Error("weather fetch failed", "lat", lat, "lon", lon, "error", err)
 		return
 	}
 
 	if reg.Features.Temperature && len(temps) > 0 {
-		d.Features.Temperature = new(mean(temps))
+		d.Features.Temperature = new(roundTo(mean(temps), 1))
 	}
 
 	if reg.Features.Precipitation && len(precs) > 0 {
-		d.Features.Precipitation = new(mean(precs))
+		d.Features.Precipitation = new(roundTo(mean(precs), 1))
 	}
 }
 
-// populateAirQuality fetches AQ data and computes AQI level.
+// populateAirQuality geocodes the capital via Nominatim, then queries OpenAQ
+// for nearby stations. Falls back to the country centroid if the capital cannot
+// be resolved.
 func (s *dashboardService) populateAirQuality(
 	ctx context.Context,
 	d *model.Dashboard,
 	reg model.Registration,
-	lat, lon float64,
+	country model.Country,
+	centroidLat, centroidLon float64,
 ) {
 	if !reg.Features.AirQuality {
 		return
 	}
 
-	pm25, pm10, err := s.openAQClient.GetAirQuality(ctx, lat, lon)
-	if err != nil {
-		// fallback when API fails
-		pm25, pm10 = -1, -1
+	lat, lon := centroidLat, centroidLon
+	if len(country.Capital) > 0 {
+		if cLat, cLon, err := s.nominatimClient.Search(ctx, country.Capital[0]); err == nil {
+			lat, lon = cLat, cLon
+		} else {
+			slog.Warn("nominatim geocode failed, using centroid", "capital", country.Capital[0], "error", err)
+		}
 	}
 
+	aq, err := s.openAQClient.GetAirQuality(ctx, lat, lon)
+	if err != nil {
+		slog.Error("air quality fetch failed", "lat", lat, "lon", lon, "error", err)
+		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
+		return
+	}
+
+	var pm25Vals, pm10Vals []float64
+	for _, r := range aq.Readings {
+		if r.Value < 0 {
+			continue
+		}
+		switch r.Parameter {
+		case string(model.FieldPm25):
+			pm25Vals = append(pm25Vals, r.Value)
+		case string(model.FieldPm10):
+			pm10Vals = append(pm10Vals, r.Value)
+		}
+	}
+	if len(pm25Vals) == 0 && len(pm10Vals) == 0 {
+		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
+		return
+	}
+
+	pm25 := roundTo(mean(pm25Vals), 1)
+	pm10 := roundTo(mean(pm10Vals), 1)
+
 	level := "unknown"
-	if pm25 >= 0 {
+	if pm25 > 0 {
 		level = computeAQILevel(pm25)
 	}
 
@@ -234,6 +270,7 @@ func (s *dashboardService) populateCurrency(
 
 	resp, err := s.currencyClient.GetRates(ctx, base)
 	if err != nil {
+		slog.Error("currency fetch failed", "base", base, "error", err)
 		return
 	}
 
@@ -256,6 +293,11 @@ func mean(values []float64) float64 {
 		sum += v
 	}
 	return sum / float64(len(values))
+}
+
+func roundTo(val float64, decimals int) float64 {
+	shift := math.Pow10(decimals)
+	return math.Round(val*shift) / shift
 }
 
 // computeAQILevel maps PM2.5 to AQI category

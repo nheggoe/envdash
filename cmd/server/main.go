@@ -34,9 +34,11 @@ func main() {
 	defer fs.Close()
 
 	repos := fs.InitRepositories()
-	services := service.InitServices(cfg.Service, repos, fs)
+	services := service.InitServices(cfg.Client, repos, fs)
+	services.Health.ProbeUpstream(ctx)
 
-	go job.NewCachePurgingJob(cfg.Job.CachePurgeInterval, repos.Cache).Start(ctx)
+	cachePurger := job.NewCachePurger(cfg.Job.CachePurgeInterval, repos.Cache)
+	go cachePurger.Start(ctx)
 
 	chained := middleware.Chain(
 		middleware.JSONNotFound,

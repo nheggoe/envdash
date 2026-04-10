@@ -2,7 +2,9 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -10,6 +12,48 @@ import (
 )
 
 const DefaultTimeOut = 2 * time.Second
+
+// APIError is the unified error type for all API client operations.
+type APIError struct {
+	Service    string
+	StatusCode int
+	Err        error
+}
+
+func (e *APIError) Error() string {
+	if e.StatusCode != 0 && e.Err != nil {
+		return fmt.Sprintf("%s: status %d: %s", e.Service, e.StatusCode, e.Err)
+	}
+	if e.StatusCode != 0 {
+		return fmt.Sprintf("%s: status %d", e.Service, e.StatusCode)
+	}
+	if e.Err != nil {
+		return fmt.Sprintf("%s: %s", e.Service, e.Err)
+	}
+	return fmt.Sprintf("%s: unknown error", e.Service)
+}
+
+func (e *APIError) Unwrap() error {
+	return e.Err
+}
+
+const maxErrorBodySize = 512
+
+var errHTTPResponseBody = errors.New("response body")
+
+func readResponseBody(res *http.Response) string {
+	body, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBodySize))
+	_, _ = io.Copy(io.Discard, res.Body)
+	return strings.TrimSpace(string(body))
+}
+
+func newHTTPStatusError(service string, res *http.Response) *APIError {
+	body := readResponseBody(res)
+	if body != "" {
+		return &APIError{Service: service, StatusCode: res.StatusCode, Err: fmt.Errorf("%w: %s", errHTTPResponseBody, body)}
+	}
+	return &APIError{Service: service, StatusCode: res.StatusCode}
+}
 
 // HTTPClient wraps an http.Client and provides additional functionality for interacting with a base URL.
 type HTTPClient struct {
@@ -51,21 +95,3 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 	return c.Do(req)
 }
 
-// Probe sends an HTTP GET request to the specified path and returns the upstream
-// status code. It only returns an error when the probe itself fails.
-func (c *HTTPClient) Probe(ctx context.Context, path string) (int, error) {
-	url := c.baseURL + strings.TrimSpace(path)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0, fmt.Errorf("probe request build failed: %w", err)
-	}
-
-	res, err := c.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("probe request failed: %w", err)
-	}
-	defer res.Body.Close()
-
-	return res.StatusCode, nil
-}
