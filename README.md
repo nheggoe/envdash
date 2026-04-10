@@ -156,7 +156,7 @@ internal/
   firestore/                 Firestore implementations of repo interfaces
   client/                    HTTP clients for upstream APIs + cache-aside decorator
   model/                     domain types
-  job/                       background jobs (cache purging)
+  job/                       background jobs (PurgeCache)
   util/                      generic FP helpers (Compose, Reduce, Map, Filter)
 ```
 
@@ -235,13 +235,6 @@ The following advanced features have been implemented:
 * Concurrent upstream API requests using [`errgroup`](https://pkg.go.dev/golang.org/x/sync/errgroup)
 * Interactive Swagger UI served at `/spec`
 
-## Webhook Edge Cases
-
-If a webhook is registered for a feature disabled in the corresponding dashboard configuration, the registration
-is accepted, but the webhook will never trigger.
-
-This applies in particular to threshold-based webhooks if the monitored field is not enabled.
-
 ## Third-Party Dependencies
 
 The project is built primarily with Go's standard library and the Firebase/Firestore SDK as expected by the assignment.
@@ -265,6 +258,9 @@ The following additional libraries are included, each chosen for a specific reas
 - **Unauthorized takes precedence over not-found:** on non-public endpoints. `/status/not-found` returns `404`, but
   `/registrations/not-found` returns `401` when no API key is present — this prevents unauthenticated users from
   listing valid resource IDs.
+- **Notifications are not tied to specific configuration IDs.** They apply across all registrations. A notification
+  is only dispatched when the ISO code and event type match. Threshold events are not actively monitored — they are
+  evaluated on dashboard retrieval against the populated feature values.
 
 ---
 
