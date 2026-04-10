@@ -24,16 +24,6 @@ func TestCurrencyClientImpl_GetRates(t *testing.T) {
 	assert.Greater(t, len(currency.Rates), 100)
 }
 
-func TestCurrencyClientImpl_GetRates_EmptyBase(t *testing.T) {
-	client := NewCurrencyClient("http://unused")
-	_, err := client.GetRates(t.Context(), "")
-	require.Error(t, err)
-
-	_, ok := errors.AsType[*APIError](err)
-	require.True(t, ok)
-	assert.ErrorIs(t, err, ErrCurrencyEmptyBase)
-}
-
 func TestCurrencyClientImpl_GetRates_BadStatus(t *testing.T) {
 	server := statusServer(http.StatusNotFound)
 	defer server.Close()

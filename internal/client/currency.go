@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	ErrCurrencyEmptyBase = errors.New("base currency empty")
+	ErrCurrencyInvalid    = errors.New("invalid currency")
 	ErrCurrencyEmptyRates = errors.New("empty rates")
 )
 
@@ -30,8 +30,10 @@ func ValidateCurrencies(ctx context.Context, c CurrencyClient, codes ...string) 
 	g, gCtx := errgroup.WithContext(ctx)
 	for _, code := range codes {
 		g.Go(func() error {
-			_, err := c.GetRates(gCtx, code)
-			return err
+			if _, err := c.GetRates(gCtx, code); err != nil {
+				return fmt.Errorf("%w: %q", ErrCurrencyInvalid, code)
+			}
+			return nil
 		})
 	}
 	return g.Wait()
@@ -46,10 +48,6 @@ func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
 }
 
 func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.Currency, error) {
-	if base == "" {
-		return model.Currency{}, &APIError{Service: "currency", Err: ErrCurrencyEmptyBase}
-	}
-
 	base = strings.ToUpper(strings.TrimSpace(base))
 	path := fmt.Sprintf("/currency/%s", base)
 

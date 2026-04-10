@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -180,11 +181,11 @@ func (s *dashboardService) populateWeather(
 	}
 
 	if reg.Features.Temperature && len(temps) > 0 {
-		d.Features.Temperature = new(mean(temps))
+		d.Features.Temperature = new(roundTo(mean(temps), 1))
 	}
 
 	if reg.Features.Precipitation && len(precs) > 0 {
-		d.Features.Precipitation = new(mean(precs))
+		d.Features.Precipitation = new(roundTo(mean(precs), 1))
 	}
 }
 
@@ -235,8 +236,8 @@ func (s *dashboardService) populateAirQuality(
 		return
 	}
 
-	pm25 := mean(pm25Vals)
-	pm10 := mean(pm10Vals)
+	pm25 := roundTo(mean(pm25Vals), 1)
+	pm10 := roundTo(mean(pm10Vals), 1)
 
 	level := "unknown"
 	if pm25 > 0 {
@@ -292,6 +293,11 @@ func mean(values []float64) float64 {
 		sum += v
 	}
 	return sum / float64(len(values))
+}
+
+func roundTo(val float64, decimals int) float64 {
+	shift := math.Pow10(decimals)
+	return math.Round(val*shift) / shift
 }
 
 // computeAQILevel maps PM2.5 to AQI category
