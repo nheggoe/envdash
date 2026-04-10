@@ -1,8 +1,5 @@
-bin/
-tmp/
-.git/
-.env*
-.deploy-tag
-*.yaml
-*.toml
-Dockerfile
+*
+!cmd/
+!internal/
+!go.mod
+!go.sum
