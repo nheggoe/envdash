@@ -254,8 +254,8 @@ type openAQStubParameter struct {
 }
 
 type openAQStubSensor struct {
-	ID        int                `json:"id"`
-	Name      string             `json:"name"`
+	ID        int                 `json:"id"`
+	Name      string              `json:"name"`
 	Parameter openAQStubParameter `json:"parameter"`
 }
 
@@ -264,10 +264,10 @@ type openAQStubDateTime struct {
 }
 
 type openAQStubLocation struct {
-	ID           int                  `json:"id"`
-	Name         string               `json:"name"`
-	Sensors      []openAQStubSensor   `json:"sensors"`
-	DatetimeLast *openAQStubDateTime  `json:"datetimeLast,omitempty"`
+	ID           int                 `json:"id"`
+	Name         string              `json:"name"`
+	Sensors      []openAQStubSensor  `json:"sensors"`
+	DatetimeLast *openAQStubDateTime `json:"datetimeLast,omitempty"`
 }
 
 type openAQStubReading struct {
@@ -551,7 +551,7 @@ func newSpecApp(t *testing.T, opts specAppOptions) *specApp {
 	handler := middleware.Chain(
 		middleware.SetRequestID,
 		middleware.Logging,
-		middleware.CleanURL,
+		middleware.AppendSlash,
 		middleware.Recover,
 	)(mux)
 

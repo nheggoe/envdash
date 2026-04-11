@@ -155,7 +155,10 @@ paths:
         "204":
           description: Registrations deleted
         "400":
-          description: Invalid request
+          description: >
+            Invalid request. Returns `ids must not be empty` when the
+            array is missing or empty, or `ids must not contain empty
+            values` when any element is blank.
           content:
             application/json:
               schema:
@@ -167,9 +170,9 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /registrations/{id}:
+  /registrations/{registrationId}:
     parameters:
-      - name: id
+      - name: registrationId
         in: path
         required: true
         schema:
@@ -253,7 +256,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /dashboards/{id}:
+  /dashboards/{registrationId}:
     get:
       tags: [ Dashboards ]
       summary: Get live dashboard
@@ -261,10 +264,9 @@ paths:
         Retrieves a live dashboard for a registration, aggregating
         data from all enabled features.
       parameters:
-        - name: id
+        - name: registrationId
           in: path
           required: true
-          description: The registration ID
           schema:
             type: string
       responses:
@@ -338,7 +340,10 @@ paths:
         "204":
           description: Webhooks deleted
         "400":
-          description: Invalid request
+          description: >
+            Invalid request. Returns `ids must not be empty` when the
+            array is missing or empty, or `ids must not contain empty
+            values` when any element is blank.
           content:
             application/json:
               schema:
@@ -348,19 +353,11 @@ paths:
                 error: Bad Request
                 message: "ids must not be empty"
         "404":
-          description: Webhook not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-              example:
-                status: 404
-                error: Not Found
-                message: "notification not found"
+          $ref: "#/components/responses/NotFound"
 
-  /notifications/{id}:
+  /notifications/{notificationId}:
     parameters:
-      - name: id
+      - name: notificationId
         in: path
         required: true
         schema:
@@ -377,15 +374,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Notification"
         "404":
-          description: Webhook not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-              example:
-                status: 404
-                error: Not Found
-                message: "notification with id=abc123 not found"
+          $ref: "#/components/responses/NotFound"
 
     delete:
       tags: [ Notifications ]
@@ -394,15 +383,77 @@ paths:
         "204":
           description: Webhook deleted
         "404":
-          description: Webhook not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-              example:
-                status: 404
-                error: Not Found
-                message: "notification with id=abc123 not found"
+          $ref: "#/components/responses/NotFound"
+
+webhooks:
+  eventNotification:
+    post:
+      tags: [ Notifications ]
+      summary: Event notification
+      description: >
+        Sent to the registered webhook URL when a `REGISTER`, `CHANGE`,
+        `DELETE`, or `INVOKE` event fires for a matching country.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  description: Notification subscription ID
+                  example: abc123
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 code of the triggering country
+                  example: "NO"
+                event:
+                  type: string
+                  enum: [ REGISTER, CHANGE, DELETE, INVOKE ]
+                time:
+                  type: string
+                  description: Timestamp of the event
+                  example: "20260403 19:42"
+      responses:
+        "200":
+          description: Subscriber acknowledged the event
+
+  thresholdNotification:
+    post:
+      tags: [ Notifications ]
+      summary: Threshold notification
+      description: >
+        Sent to the registered webhook URL when a `THRESHOLD` event
+        fires for a matching country, indicating a dashboard value
+        crossed a configured threshold.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  description: Notification subscription ID
+                  example: abc123
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 code of the triggering country
+                  example: "NO"
+                event:
+                  type: string
+                  enum: [ THRESHOLD ]
+                time:
+                  type: string
+                  description: Timestamp of the event
+                  example: "20260403 19:42"
+                details:
+                  $ref: "#/components/schemas/WebhookThresholdDetails"
+      responses:
+        "200":
+          description: Subscriber acknowledged the event
 
 components:
   securitySchemes:
@@ -427,8 +478,6 @@ components:
           example:
             status: 404
             error: Not Found
-            message: "registration not found"
-
   schemas:
     APIError:
       type: object
@@ -695,6 +744,7 @@ components:
         event:
           $ref: "#/components/schemas/Event"
         threshold:
+          description: Required when `event` is `THRESHOLD`. All fields (`field`, `operator`, `value`) must be provided.
           $ref: "#/components/schemas/Threshold"
 
     Event:
@@ -703,7 +753,8 @@ components:
 
     Threshold:
       type: object
-      description: Required when event is THRESHOLD
+      description: Required when event is `THRESHOLD`.
+      required: [ field, operator, value ]
       properties:
         field:
           type: string
@@ -714,6 +765,26 @@ components:
         value:
           type: number
           format: double
+
+    WebhookThresholdDetails:
+      type: object
+      properties:
+        field:
+          type: string
+          enum: [ pm25, pm10, temperature, precipitation ]
+        operator:
+          type: string
+          enum: [ ">", ">=", "<", "<=" ]
+        threshold:
+          type: number
+          format: double
+          description: Configured threshold value
+          example: 30.0
+        measuredValue:
+          type: number
+          format: double
+          description: Actual measured value that triggered the threshold
+          example: 32.5
 
     BatchDeleteRequest:
       type: object

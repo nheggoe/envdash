@@ -259,7 +259,7 @@ The following additional libraries are included, each chosen for a specific reas
 
 ## Design Decision
 
-- **Trailing-slash normalization:** A `CleanURL` middleware appends a trailing slash to all requests that lack one,
+- **Trailing-slash normalization:** An `AppendSlash` middleware appends a trailing slash to all requests that lack one,
   avoiding code duplication and redirects.
 - **Unauthorized takes precedence over not-found:** on non-public endpoints. `/status/not-found` returns `404`, but
   `/registrations/not-found` returns `401` when no API key is present — this prevents unauthenticated users from

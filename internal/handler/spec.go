@@ -11,7 +11,7 @@ import (
 const openAPIFile = "/openapi.yaml"
 
 //go:embed openapi-ui.html
-var swaggerHTML []byte
+var referenceHTML []byte
 
 //go:embed openapi.yaml
 var openapiSpec []byte
@@ -22,7 +22,7 @@ func NewSpecHandler(prefix, baseURL string) http.Handler {
 
 	fullBaseURL := baseURL + prefix
 	spec := setupServerURL(fullBaseURL)
-	html := strings.Replace(string(swaggerHTML), "OPENAPI_SPEC_URL", fullBaseURL+EndpointSpec+openAPIFile, 1)
+	html := strings.Replace(string(referenceHTML), "OPENAPI_SPEC_URL", fullBaseURL+EndpointSpec+openAPIFile, 1)
 
 	mux.HandleFunc(path+"/{$}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
