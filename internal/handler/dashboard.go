@@ -14,11 +14,11 @@ func NewDashboardHandler(prefix string, svc service.DashboardService) http.Handl
 	path := prefix + EndpointDashboard
 	mux := http.NewServeMux()
 
-	mux.HandleFunc(path+"/{id}/{$}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(path+"/{registrationId}/{$}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
 		defer cancel()
 
-		id := r.PathValue("id")
+		id := r.PathValue("registrationId")
 
 		switch r.Method {
 		case http.MethodGet:
@@ -31,7 +31,7 @@ func NewDashboardHandler(prefix string, svc service.DashboardService) http.Handl
 	return mux
 }
 
-// getDashboard handles GET /dashboards/{id}
+// getDashboard handles GET /dashboards/{registrationId}
 func getDashboard(ctx context.Context, w http.ResponseWriter, svc service.DashboardService, id string) {
 	result, err := svc.GetDashboard(ctx, id)
 	if err != nil {
