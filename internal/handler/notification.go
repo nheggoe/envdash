@@ -38,11 +38,11 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 		}
 	})
 
-	mux.HandleFunc(path+"/{id}/{$}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(path+"/{notificationId}/{$}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
 		defer cancel()
 
-		id := r.PathValue("id")
+		id := r.PathValue("notificationId")
 
 		switch r.Method {
 		case http.MethodGet:

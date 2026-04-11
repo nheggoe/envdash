@@ -101,32 +101,32 @@ specification, visit `/spec`.
 
 ### Registrations
 
-| Method   | Path                  | Description                     |
-|----------|-----------------------|---------------------------------|
-| `POST`   | `/registrations`      | Create a registration           |
-| `GET`    | `/registrations`      | Retrieve all registrations      |
-| `HEAD`   | `/registrations`      | Check availability              |
-| `DELETE` | `/registrations`      | Delete multiple registrations   |
-| `GET`    | `/registrations/{id}` | Retrieve a registration         |
-| `PUT`    | `/registrations/{id}` | Replace a registration          |
-| `PATCH`  | `/registrations/{id}` | Partially update a registration |
-| `DELETE` | `/registrations/{id}` | Delete a registration           |
+| Method   | Path                              | Description                     |
+|----------|-----------------------------------|---------------------------------|
+| `POST`   | `/registrations`                  | Create a registration           |
+| `GET`    | `/registrations`                  | Retrieve all registrations      |
+| `HEAD`   | `/registrations`                  | Check availability              |
+| `DELETE` | `/registrations`                  | Delete multiple registrations   |
+| `GET`    | `/registrations/{registrationId}` | Retrieve a registration         |
+| `PUT`    | `/registrations/{registrationId}` | Replace a registration          |
+| `PATCH`  | `/registrations/{registrationId}` | Partially update a registration |
+| `DELETE` | `/registrations/{registrationId}` | Delete a registration           |
 
 ### Dashboards
 
-| Method | Path               | Description                                    |
-|--------|--------------------|------------------------------------------------|
-| `GET`  | `/dashboards/{id}` | Retrieve a populated dashboard for a config ID |
+| Method | Path                           | Description                                       |
+|--------|--------------------------------|---------------------------------------------------|
+| `GET`  | `/dashboards/{registrationId}` | Retrieve a populated dashboard for a registration |
 
 ### Notifications
 
-| Method   | Path                  | Description                   |
-|----------|-----------------------|-------------------------------|
-| `GET`    | `/notifications`      | Retrieve all notifications    |
-| `POST`   | `/notifications`      | Create a notification         |
-| `DELETE` | `/notifications`      | Delete multiple notifications |
-| `GET`    | `/notifications/{id}` | Retrieve a notification       |
-| `DELETE` | `/notifications/{id}` | Delete a notification         |
+| Method   | Path                              | Description                   |
+|----------|-----------------------------------|-------------------------------|
+| `GET`    | `/notifications`                  | Retrieve all notifications    |
+| `POST`   | `/notifications`                  | Create a notification         |
+| `DELETE` | `/notifications`                  | Delete multiple notifications |
+| `GET`    | `/notifications/{notificationId}` | Retrieve a notification       |
+| `DELETE` | `/notifications/{notificationId}` | Delete a notification         |
 
 ### Authentication
 

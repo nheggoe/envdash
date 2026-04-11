@@ -15,7 +15,7 @@ import (
 //
 // # Paths
 //   - `/registrations/`
-//   - `/registrations/{id}`
+//   - `/registrations/{registrationId}`
 //
 // More on ServerMux patterns: https://pkg.go.dev/net/http#hdr-Patterns-ServeMux
 func NewRegistrationHandler(prefix string, svc service.RegistrationService) http.Handler {
@@ -42,11 +42,11 @@ func NewRegistrationHandler(prefix string, svc service.RegistrationService) http
 		}
 	})
 
-	mux.HandleFunc(path+"/{id}/{$}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(path+"/{registrationId}/{$}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), defaultTimeout)
 		defer cancel()
 
-		id := r.PathValue("id")
+		id := r.PathValue("registrationId")
 
 		switch r.Method {
 		case http.MethodGet:
