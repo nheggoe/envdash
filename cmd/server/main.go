@@ -44,7 +44,7 @@ func main() {
 		middleware.JSONNotFound,
 		middleware.SetRequestID,
 		middleware.Logging,
-		middleware.CleanURL,
+		middleware.AppendSlash,
 		middleware.NewAuthenticationMiddleWare(services.Authentication, cfg.Router, handler.EndpointAuth, handler.EndpointStatus, handler.EndpointSpec),
 		middleware.Recover,
 	)

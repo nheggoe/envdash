@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// CleanURL ensures the request URL path ends with a trailing slash. This
+// AppendSlash ensures the request URL path ends with a trailing slash. This
 // normalizes requests so that both /path and /path/ route correctly in Go's
 // ServeMux.
 //
@@ -20,7 +20,7 @@ import (
 //
 // Without {$}, the pattern "/path/{id}/" would also match
 // "/path/expected/unexpected". See [net/http.ServeMux] for details.
-func CleanURL(next http.Handler) http.Handler {
+func AppendSlash(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/") {
 			r.URL.Path += "/"
