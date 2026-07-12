@@ -8,7 +8,7 @@ integrates weather, air quality, country, and currency data from multiple upstre
 persistence. The architecture follows a layered design with clear separation between HTTP handling, business logic, and
 data access.
 
-**Live service:** http://10.212.173.2:8080/envdash/v1/spec
+**Live service:** http://api.nheggoe.dev/envdash/v1/spec
 
 ## Prerequisites
 
