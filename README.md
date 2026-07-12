@@ -12,7 +12,7 @@ data access.
 
 ## Prerequisites
 
-- Go 1.26.1 (or Docker)
+- Go 1.26.5 (or Docker)
 - [mise](https://mise.jdx.dev/) (optional)
 - `.env` file in project root — see [Configuration](#configuration)
 - Firebase service account file (`service-account.json`) in project root

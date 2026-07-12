@@ -1,8 +1,5 @@
 [tools]
-go = "1.26.1"
-air = "latest"
-golangci-lint = "latest"
-gcloud = "latest"
+go = "1.26.5"
 
 
 # ================ misc ================
@@ -36,6 +33,7 @@ description = "refresh client test fixtures from live APIs"
 run = 'go test ./internal/client/... -update'
 
 [tasks."test:integration"]
+tools = { gcloud = "latest" }
 env = { FIRESTORE_EMULATOR_HOST = "localhost:8084" }
 description = "run integration tests against the Firestore emulator"
 usage = '''
@@ -85,6 +83,7 @@ depends_post = ["cleanup"]
 run = "./bin/server"
 
 [tasks.dev]
+tools = { air = "latest" }
 env = { LOG_LEVEL = "DEBUG" }
 description = "starts the dev server (with hot reloading on file change)"
 depends_post = ["cleanup"]
@@ -102,6 +101,7 @@ description = "go vet"
 run = 'go vet ./...'
 
 [tasks.lint]
+tools = { golangci-lint = "latest" }
 description = "it helps catch bugs, bad patterns, and style issues"
 run = 'golangci-lint run'
 

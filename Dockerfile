@@ -1,4 +1,4 @@
-ARG GO_VERSION=1.26.1
+ARG GO_VERSION=1.26.5
 FROM golang:${GO_VERSION}-trixie AS build
 
 WORKDIR /src
