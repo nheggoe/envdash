@@ -47,23 +47,23 @@ example is provided in [`.env.example`](.env.example). Variables marked with `*`
 ### Server Config
 
 | Name           | Default | Description                                                                                              |
-|----------------|---------|----------------------------------------------------------------------------------------------------------|
+| -------------- | ------- | -------------------------------------------------------------------------------------------------------- |
 | `PORT`         | `8080`  | The port number the server will be listening on.                                                         |
-| `LOG_LEVEL`    | `INFO`  | Configure the logger level, supports `DEBUG`, `INFO`, `WARN`, `ERROR`. (from most verbose to most quiet) |          
+| `LOG_LEVEL`    | `INFO`  | Configure the logger level, supports `DEBUG`, `INFO`, `WARN`, `ERROR`. (from most verbose to most quiet) |
 | `PRETTY_PRINT` | `false` | Configure if the server should response with formatted JSON string.                                      |
 
 ### Router Config
 
 | Name       | Default             | Description                                                                                                               |
-|------------|---------------------|---------------------------------------------------------------------------------------------------------------------------|
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `PREFIX`   | `/envdash/v1`       | The path prefix for all endpoints (e.g., `/envdash/v1/status`). Set to empty string to serve from root (e.g., `/status`). |
 | `BASE_URL` | `localhost:${PORT}` | Allows the API reference UI to point to the correct spec file when using a domain name URL. (e.g. `https://example.com`)  |
 
 ### Client Config
 
 | Name                 | Default                               | Description                                       |
-|----------------------|---------------------------------------|---------------------------------------------------|
-| `COUNTRIES_API_URL`  | `http://129.241.150.113:8080`         | RESTCountries API URL.                            | 
+| -------------------- | ------------------------------------- | ------------------------------------------------- |
+| `COUNTRIES_API_URL`  | `http://129.241.150.113:8080`         | RESTCountries API URL.                            |
 | `CURRENCY_API_URL`   | `http://129.241.150.113:9090`         | Currency API URL.                                 |
 | `NOMINATIM_API_URL`  | `https://nominatim.openstreetmap.org` | Nominatim API URL.                                |
 | `OPENAQ_API_URL`     | `https://api.openaq.org`              | OpenAQ API URL.                                   |
@@ -76,14 +76,14 @@ example is provided in [`.env.example`](.env.example). Variables marked with `*`
 ### DB Config
 
 | Name                             | Default                     | Description                                          |
-|----------------------------------|-----------------------------|------------------------------------------------------|
+| -------------------------------- | --------------------------- | ---------------------------------------------------- |
 | `FIREBASE_PROJECT_ID`*           |                             | Firebase Project ID                                  |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `service-account-file.json` | Path to Firebase Admin SDK service account JSON file |
 
 ### Jobs
 
 | Name                   | Default | Description                                    |
-|------------------------|---------|------------------------------------------------|
+| ---------------------- | ------- | ---------------------------------------------- |
 | `CACHE_PURGE_INTERVAL` | `8h`    | Interval for the background stale-cache purger |
 
 ---
@@ -96,13 +96,13 @@ specification, visit `/spec`.
 ### Status
 
 | Method | Path      | Description          |
-|--------|-----------|----------------------|
+| ------ | --------- | -------------------- |
 | `GET`  | `/status` | Service health check |
 
 ### Registrations
 
 | Method   | Path                              | Description                     |
-|----------|-----------------------------------|---------------------------------|
+| -------- | --------------------------------- | ------------------------------- |
 | `POST`   | `/registrations`                  | Create a registration           |
 | `GET`    | `/registrations`                  | Retrieve all registrations      |
 | `HEAD`   | `/registrations`                  | Check availability              |
@@ -115,13 +115,13 @@ specification, visit `/spec`.
 ### Dashboards
 
 | Method | Path                           | Description                                       |
-|--------|--------------------------------|---------------------------------------------------|
+| ------ | ------------------------------ | ------------------------------------------------- |
 | `GET`  | `/dashboards/{registrationId}` | Retrieve a populated dashboard for a registration |
 
 ### Notifications
 
 | Method   | Path                              | Description                   |
-|----------|-----------------------------------|-------------------------------|
+| -------- | --------------------------------- | ----------------------------- |
 | `GET`    | `/notifications`                  | Retrieve all notifications    |
 | `POST`   | `/notifications`                  | Create a notification         |
 | `DELETE` | `/notifications`                  | Delete multiple notifications |
@@ -131,7 +131,7 @@ specification, visit `/spec`.
 ### Authentication
 
 | Method   | Path             | Description    |
-|----------|------------------|----------------|
+| -------- | ---------------- | -------------- |
 | `POST`   | `/auth`          | Create API key |
 | `DELETE` | `/auth/{apiKey}` | Revoke API key |
 
@@ -178,15 +178,15 @@ flowchart LR
     F --> H[Upstream API]
 ```
 
-* **Handler** — one sub-`ServeMux` per resource, delegates to the service layer and encodes responses via shared
+- **Handler** — one sub-`ServeMux` per resource, delegates to the service layer and encodes responses via shared
   `response` helpers.
-* **Service** — business rules, validation, and orchestration. Independent upstream calls are fanned out concurrently
+- **Service** — business rules, validation, and orchestration. Independent upstream calls are fanned out concurrently
   via `errgroup`.
-* **Repo / Firestore** — thin interfaces in `repo/`, implemented by `firestore/`. Decoupled so the backing store can
+- **Repo / Firestore** — thin interfaces in `repo/`, implemented by `firestore/`. Decoupled so the backing store can
   be swapped or stubbed in tests.
-* **Client** — raw HTTP clients wrapped by a cache-aside decorator with `singleflight` deduplication. Per-client
+- **Client** — raw HTTP clients wrapped by a cache-aside decorator with `singleflight` deduplication. Per-client
   headers and rate limiting are injected at the `http.RoundTripper` level.
-* **Middleware** — composed functionally via `middleware.Chain` and applied once in `main.go`.
+- **Middleware** — composed functionally via `middleware.Chain` and applied once in `main.go`.
 
 ## Caching
 
@@ -199,7 +199,7 @@ so only one upstream call is made.
 ### TTL choices
 
 | Data source                   | TTL        | Rationale                                                                                                                                                           |
-|-------------------------------|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ----------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Country info (REST Countries) | 24 hours   | Country metadata (borders, capitals, currencies) changes infrequently; a daily refresh is more than sufficient.                                                     |
 | Geocoding (Nominatim)         | 24 hours   | Capital city coordinates are stable; caching avoids repeated geocoding requests and respects Nominatim's 1 req/sec limit.                                           |
 | Weather forecast (Open-Meteo) | 15 minutes | Weather conditions evolve over the course of hours; 15 minutes balances freshness against the high request volume dashboards can generate.                          |
@@ -220,10 +220,10 @@ The service is designed to minimize the number of outbound requests to external 
 
 Key strategies include:
 
-* Upstream API responses are cached in Firestore to avoid repeated calls for the same data
-* Dashboard retrieval only queries APIs required by the enabled feature flags
-* Independent API calls (weather, air quality, currency) are executed concurrently
-* Shared data (e.g., country coordinates) is reused across API calls when possible
+- Upstream API responses are cached in Firestore to avoid repeated calls for the same data
+- Dashboard retrieval only queries APIs required by the enabled feature flags
+- Independent API calls (weather, air quality, currency) are executed concurrently
+- Shared data (e.g., country coordinates) is reused across API calls when possible
 
 This approach reduces latency and avoids unnecessary loads on third-party services, which are explicitly assessed in the
 assignment.
@@ -232,14 +232,14 @@ assignment.
 
 The following advanced features have been implemented:
 
-* API key authentication with persistent storage in Firebase
-* PATCH support for partial updates in registrations and notifications
-* HEAD support on selected endpoints for lightweight availability checks
-* Extended threshold operators: `>=` and `<=` in addition to the required `>` and `<`
-* Firestore-backed caching with TTL and automatic cache purging
-* Concurrent upstream API requests using [`errgroup`](https://pkg.go.dev/golang.org/x/sync/errgroup)
-* Startup health check that probes all upstream APIs and logs warnings for misconfigurations
-* Interactive API reference (Scalar) served at `/spec`
+- API key authentication with persistent storage in Firebase
+- PATCH support for partial updates in registrations and notifications
+- HEAD support on selected endpoints for lightweight availability checks
+- Extended threshold operators: `>=` and `<=` in addition to the required `>` and `<`
+- Firestore-backed caching with TTL and automatic cache purging
+- Concurrent upstream API requests using [`errgroup`](https://pkg.go.dev/golang.org/x/sync/errgroup)
+- Startup health check that probes all upstream APIs and logs warnings for misconfigurations
+- Interactive API reference (Scalar) served at `/spec`
 
 ## Third-Party Dependencies
 
@@ -247,7 +247,7 @@ The project is built primarily with Go's standard library and the Firebase/Fires
 The following additional libraries are included, each chosen for a specific reason:
 
 | Dependency                                                                          | Purpose                               | Justification                                                                                                                                                                                                                               |
-|-------------------------------------------------------------------------------------|---------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ----------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`cloud.google.com/go/firestore`](https://pkg.go.dev/cloud.google.com/go/firestore) | Firestore client SDK                  | Required by the assignment for persistence. Pulls in `google.golang.org/api` and `google.golang.org/grpc` transitively.                                                                                                                     |
 | [`github.com/joho/godotenv`](https://github.com/joho/godotenv)                      | Load `.env` files                     | Provides a single-call way to populate `os.Getenv` from a `.env` file at startup, avoiding manual parsing. Widely adopted and has zero transitive dependencies.                                                                             |
 | [`golang.org/x/sync`](https://pkg.go.dev/golang.org/x/sync)                         | `errgroup` and `singleflight`         | `errgroup` runs independent upstream API calls concurrently with unified error propagation. `singleflight` deduplicates concurrent cache misses for the same key. Both are maintained by the Go team as extended standard library packages. |
@@ -274,14 +274,14 @@ The following additional libraries are included, each chosen for a specific reas
 
 ## Known Issues
 
-* The system depends on external APIs, which may affect availability and response time.
-* Firebase configuration must be correctly provided for the application to start.
-* The assignment specification requests air quality data within 50 km of the country, but the
+- The system depends on external APIs, which may affect availability and response time.
+- Firebase configuration must be correctly provided for the application to start.
+- The assignment specification requests air quality data within 50 km of the country, but the
   [OpenAQ v3 `/locations` endpoint](https://docs.openaq.org/api/operations/locations_get_v3_locations_get) enforces a
   maximum radius of 25,000 m (25 km). The service uses the API maximum.
-* Registrations accept a country name (not only an ISO code), which is resolved via the REST Countries
+- Registrations accept a country name (not only an ISO code), which is resolved via the REST Countries
   `/name/{name}` endpoint. That API performs a substring match, so ambiguous names can return unexpected results — for
-  example, `"china"` matches *Taiwan* (officially "Republic of China") before the People's Republic of China. This is a
+  example, `"china"` matches _Taiwan_ (officially "Republic of China") before the People's Republic of China. This is a
   known upstream behavior and cannot be fully mitigated without restricting input to ISO alpha codes.
 
 ---
@@ -298,7 +298,7 @@ separation of concerns.
 ## Group Contributions
 
 | Name     | Contributions                                                                                                                                                              |
-|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nick     | Service layer implementation, unit testing, integration testing, E2E testing, Deployment                                                                                   |
 | Kristine | Firebase/Firestore setup and implementation, including database creation, persistence layer, transactional operations, and Firestore integration testing.                  |
 | Mihailo  | Implemented external API clients, contributed to service layer logic, developed the dashboard endpoint, and performed refactoring to improve structure and maintainability |
@@ -316,7 +316,7 @@ at http://10.212.173.2:8080/envdash/v1/spec.
 ## External APIs
 
 | Service            | Endpoint / Documentation                                                                                                                                  | Notes                                                           |
-|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | REST Countries API | API: [http://129.241.150.113:8080/v3.1](http://129.241.150.113:8080/v3.1)<br>Docs: [http://129.241.150.113:8080](http://129.241.150.113:8080)             | Course-hosted instance                                          |
 | Open-Meteo         | Docs: https://open-meteo.com/en/features                                                                                                                  | Externally hosted — use responsibly                             |
 | OpenAQ v3          | API: https://api.openaq.org/v3<br>Docs: https://docs.openaq.org/                                                                                          | Free key via explore.openaq.org. Raw µg/m³                      |
