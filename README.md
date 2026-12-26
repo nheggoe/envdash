@@ -272,46 +272,12 @@ The following additional libraries are included, each chosen for a specific reas
   is only dispatched when the ISO code and event type match. Threshold events are not actively monitored — they are
   evaluated on dashboard retrieval against the populated feature values.
 
-## Known Issues
-
-- The system depends on external APIs, which may affect availability and response time.
-- Firebase configuration must be correctly provided for the application to start.
-- The assignment specification requests air quality data within 50 km of the country, but the
-  [OpenAQ v3 `/locations` endpoint](https://docs.openaq.org/api/operations/locations_get_v3_locations_get) enforces a
-  maximum radius of 25,000 m (25 km). The service uses the API maximum.
-- Registrations accept a country name (not only an ISO code), which is resolved via the REST Countries
-  `/name/{name}` endpoint. That API performs a substring match, so ambiguous names can return unexpected results — for
-  example, `"china"` matches _Taiwan_ (officially "Republic of China") before the People's Republic of China. This is a
-  known upstream behavior and cannot be fully mitigated without restricting input to ISO alpha codes.
-
----
-
-## Group Organization and Decisions
-
-The project was developed by a group of three members working collaboratively without a designated leader. Decisions
-were made jointly during weekly meetings, where progress, task distribution, and design choices were discussed.
-
-Work was organized through agreed deadlines, and responsibilities were distributed based on group discussions. The group
-followed consistent coding practices based on prior coursework and adopted a layered architecture to maintain clear
-separation of concerns.
-
-## Group Contributions
-
-| Name     | Contributions                                                                                                                                                              |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nick     | Service layer implementation, unit testing, integration testing, E2E testing, Deployment                                                                                   |
-| Kristine | Firebase/Firestore setup and implementation, including database creation, persistence layer, transactional operations, and Firestore integration testing.                  |
-| Mihailo  | Implemented external API clients, contributed to service layer logic, developed the dashboard endpoint, and performed refactoring to improve structure and maintainability |
-
----
-
 ## Deployment
 
 The service is containerized via Docker and configured entirely through environment variables —
 see [Configuration](#configuration). A `compose.yaml` is included for easy deployment.
 
-It is currently deployed on NTNU SkyHigh (OpenStack) and reachable on NTNU's local network
-at http://10.212.173.2:8080/envdash/v1/spec.
+It is currently reachable at https://api.nheggoe.dev/envdash/v1/spec
 
 ## External APIs
 
