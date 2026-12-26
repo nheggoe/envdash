@@ -1,6 +1,6 @@
 module envdash
 
-go 1.26.5
+go 1.27
 
 require (
 	cloud.google.com/go/firestore v1.23.0
