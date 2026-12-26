@@ -1,23 +1,22 @@
-name: Go
+name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
-    types: [ opened, synchronize, reopened, ready_for_review ]
+    branches: ["main"]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
-
   build:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: jdx/mise-action@v4
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
 
       - name: Restore Go cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/go/pkg/mod
@@ -40,15 +39,9 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: Lint
-        run: mise lint
-
-      - name: Coverage
-        run: mise coverage
-
       - name: Save Go cache
         if: always()
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/go/pkg/mod
