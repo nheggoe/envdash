@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 )
 
 // NewRegistrationHandler creates an HTTP handler for managing registration endpoints.
@@ -225,11 +226,9 @@ func deleteRegistrations(ctx context.Context, w http.ResponseWriter, svc service
 		return
 	}
 
-	for _, id := range req.IDs {
-		if id == "" {
-			response.WriteError(w, http.StatusBadRequest, "ids must not contain empty values")
-			return
-		}
+	if slices.Contains(req.IDs, "") {
+		response.WriteError(w, http.StatusBadRequest, "ids must not contain empty values")
+		return
 	}
 
 	if err := svc.DeleteMany(ctx, req.IDs); err != nil {
