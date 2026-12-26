@@ -1,5 +1,5 @@
 ARG GO_VERSION=1.27
-FROM golang:${GO_VERSION}-trixie AS build
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-trixie AS build
 
 WORKDIR /src
 
@@ -7,7 +7,8 @@ COPY go.mod go.sum* ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 FROM alpine:3.23
 
