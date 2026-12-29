@@ -1,12 +1,14 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"strings"
 	"time"
 )
+
+var errInvalidPurgeInterval = errors.New("cache purge interval must be positive")
 
 type errEnvVarRequired struct {
 	envVar EnvVar
@@ -66,49 +68,60 @@ type JobConfig struct {
 	CachePurgeInterval time.Duration
 }
 
-// MustLoad loads the application's configuration and panics
-// if the loading process encounters an error.
-func MustLoad() Config {
-	p := Port.LookupOrDefault()
-	pfx := Prefix.LookupOrDefault()
+// Load reads and validates the application's configuration.
+func Load() (Config, error) {
+	if err := applyDefaults(); err != nil {
+		return Config{}, err
+	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(LogLevel.Get())); err != nil {
+		return Config{}, fmt.Errorf("parse %s: %w", LogLevel, err)
+	}
+	interval, err := time.ParseDuration(CachePurgeInterval.Get())
+	if err != nil {
+		return Config{}, fmt.Errorf("parse %s: %w", CachePurgeInterval, err)
+	}
+	if interval <= 0 {
+		return Config{}, fmt.Errorf("%s: %w", CachePurgeInterval, errInvalidPurgeInterval)
+	}
 
 	cfg := Config{
 		Server: ServerConfig{
-			Port:     p,
-			LogLevel: parse(LogLevel, defaults[LogLevel], parseLogLevel),
+			Port:     Port.Get(),
+			LogLevel: level,
 		},
 		Router: RouterConfig{
-			Prefix:  pfx,
-			BaseURL: BaseURL.LookupOr("http://localhost:" + p),
+			Prefix:  Prefix.Get(),
+			BaseURL: BaseURL.Get(),
 		},
 		Response: ResponseConfig{
-			PrettyPrint: isTruthy(PrettyPrint.LookupOrDefault()),
+			PrettyPrint: isTruthy(PrettyPrint.Get()),
 		},
 		Client: ClientConfig{
-			CountryAPIURL:   CountryAPIURL.LookupOrDefault(),
-			CurrencyAPIURL:  CurrencyAPIURL.LookupOrDefault(),
-			NominatimAPIURL: NominatimAPIURL.LookupOrDefault(),
-			OpenAQAPIURL:    OpenAQAPIURL.LookupOrDefault(),
+			CountryAPIURL:   CountryAPIURL.Get(),
+			CurrencyAPIURL:  CurrencyAPIURL.Get(),
+			NominatimAPIURL: NominatimAPIURL.Get(),
+			OpenAQAPIURL:    OpenAQAPIURL.Get(),
 			OpenAQAPIKey:    OpenAQAPIKey.Get(),
-			OpenMeteoAPIURL: OpenMeteoAPIURL.LookupOrDefault(),
+			OpenMeteoAPIURL: OpenMeteoAPIURL.Get(),
 		},
 		Database: DatabaseConfig{
 			FirebaseProjectID:            FirebaseProjectID.Get(),
-			GoogleApplicationCredentials: GoogleApplicationCredentials.LookupOrDefault(),
+			GoogleApplicationCredentials: GoogleApplicationCredentials.Get(),
 		},
 		Job: JobConfig{
-			CachePurgeInterval: parse(CachePurgeInterval, defaults[CachePurgeInterval], parseDuration),
+			CachePurgeInterval: interval,
 		},
 	}
 	if err := validateConfig(cfg); err != nil {
-		log.Fatalf("err loading config: %v", err)
+		return Config{}, err
 	}
-	return cfg
+	return cfg, nil
 }
 
 func validateConfig(cfg Config) error {
 	if cfg.Client.CountryAPIURL == "" {
-		return newErrEnvVarRequire(CurrencyAPIURL)
+		return newErrEnvVarRequire(CountryAPIURL)
 	}
 	if cfg.Client.OpenMeteoAPIURL == "" {
 		return newErrEnvVarRequire(OpenMeteoAPIURL)
@@ -138,25 +151,4 @@ func isTruthy(val string) bool {
 	default:
 		return false
 	}
-}
-
-func parseLogLevel(val string) (slog.Level, error) {
-	var level slog.Level
-	if err := level.UnmarshalText([]byte(val)); err != nil {
-		return 0, err
-	}
-	return level, nil
-}
-
-func parseDuration(val string) (time.Duration, error) {
-	return time.ParseDuration(val)
-}
-
-func parse[T any](env EnvVar, defaultVal string, f func(string) (T, error)) T {
-	val := env.LookupOr(defaultVal)
-	res, err := f(val)
-	if err != nil {
-		log.Fatalf("failed to parse %s=%q: %v", env, val, err)
-	}
-	return res
 }

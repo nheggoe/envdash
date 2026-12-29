@@ -176,7 +176,11 @@ func (s *dashboardService) populateWeather(
 
 	temps, precs, err := s.meteoClient.GetForecast(ctx, lat, lon)
 	if err != nil {
-		slog.Error("weather fetch failed", "lat", lat, "lon", lon, "error", err)
+		slog.Error("weather fetch failed",
+			slog.Float64("lat", lat),
+			slog.Float64("lon", lon),
+			slog.Any("err", err),
+		)
 		return
 	}
 
@@ -208,13 +212,20 @@ func (s *dashboardService) populateAirQuality(
 		if cLat, cLon, err := s.nominatimClient.Search(ctx, country.Capital[0]); err == nil {
 			lat, lon = cLat, cLon
 		} else {
-			slog.Warn("nominatim geocode failed, using centroid", "capital", country.Capital[0], "error", err)
+			slog.Warn("nominatim geocode failed, using centroid",
+				slog.String("capital", country.Capital[0]),
+				slog.Any("err", err),
+			)
 		}
 	}
 
 	aq, err := s.openAQClient.GetAirQuality(ctx, lat, lon)
 	if err != nil {
-		slog.Error("air quality fetch failed", "lat", lat, "lon", lon, "error", err)
+		slog.Error("air quality fetch failed",
+			slog.Float64("lat", lat),
+			slog.Float64("lon", lon),
+			slog.Any("err", err),
+		)
 		d.Features.AirQuality = &model.AirQuality{PM25: -1, PM10: -1, Level: "unknown"}
 		return
 	}
@@ -270,7 +281,10 @@ func (s *dashboardService) populateCurrency(
 
 	resp, err := s.currencyClient.GetRates(ctx, base)
 	if err != nil {
-		slog.Error("currency fetch failed", "base", base, "error", err)
+		slog.Error("currency fetch failed",
+			slog.String("base", base),
+			slog.Any("err", err),
+		)
 		return
 	}
 

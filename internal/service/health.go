@@ -125,7 +125,10 @@ func (s HealthImpl) ProbeUpstream(ctx context.Context) {
 		"notification_db": h.NotificationStatus,
 	} {
 		if status != http.StatusOK {
-			slog.Warn("upstream dependency unhealthy at startup", "service", name, "status", status)
+			slog.Warn("upstream dependency unhealthy at startup",
+				slog.String("service", name),
+				slog.Int("status", status),
+			)
 		}
 	}
 }
@@ -134,7 +137,7 @@ func (s HealthImpl) ProbeUpstream(ctx context.Context) {
 func webhookCount(ctx context.Context, wc WebhookCounter) int {
 	count, err := wc.CountWebhooks(ctx)
 	if err != nil {
-		slog.Error("failed to count webhooks", "error", err)
+		slog.Error("failed to count webhooks", slog.Any("err", err))
 		return 0
 	}
 	return count

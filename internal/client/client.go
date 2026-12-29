@@ -87,11 +87,9 @@ func (c *HTTPClient) Get(ctx context.Context, path string) (*http.Response, erro
 	if err != nil {
 		return nil, err
 	}
-	slog.Debug(
-		"build new request",
-		"method", req.Method,
-		"url", req.URL,
+	slog.Debug("build new request",
+		slog.String("method", req.Method),
+		slog.String("url", req.URL.Redacted()),
 	)
 	return c.Do(req)
 }
-

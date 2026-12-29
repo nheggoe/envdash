@@ -5,6 +5,7 @@ import (
 	"envdash/internal/repo"
 	"envdash/internal/util"
 	"log/slog"
+	"runtime/debug"
 	"time"
 )
 
@@ -15,7 +16,7 @@ type CachePurger struct {
 
 func NewCachePurger(interval time.Duration, repo repo.CacheRepo) *CachePurger {
 	util.MustNotNil("cache purger")("cache repository", repo)
-	slog.Info("cache purger created", "interval", interval)
+	slog.Info("cache purger created", slog.Duration("interval", interval))
 	return &CachePurger{
 		ticker: time.NewTicker(interval),
 		repo:   repo,
@@ -25,7 +26,10 @@ func NewCachePurger(interval time.Duration, repo repo.CacheRepo) *CachePurger {
 func (job *CachePurger) Start(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil {
-			slog.Error("cache purger panicked", "panic", r)
+			slog.Error("cache purger panicked",
+				slog.Any("err", r),
+				slog.String("stack", string(debug.Stack())),
+			)
 		}
 	}()
 
@@ -39,7 +43,7 @@ func (job *CachePurger) Start(ctx context.Context) {
 				defer cancel()
 
 				if err := job.repo.Purge(ctx); err != nil {
-					slog.Error("failed to purge cache", "err", err)
+					slog.Error("failed to purge cache", slog.Any("err", err))
 				}
 			}()
 		case <-ctx.Done():

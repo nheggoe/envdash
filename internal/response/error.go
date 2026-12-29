@@ -26,6 +26,6 @@ func WriteError(w http.ResponseWriter, status int, msg ...string) {
 	}
 
 	if err := json.NewEncoder(w).Encode(apiErr); err != nil {
-		slog.Error("failed to write error", "err", err)
+		slog.Error("failed to write error", slog.Any("err", err))
 	}
 }

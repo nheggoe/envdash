@@ -63,7 +63,7 @@ func registerApiKey(ctx context.Context, w http.ResponseWriter, svc service.Auth
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		slog.Error("failed to create new api key", "err", err)
+		slog.Error("failed to create new api key", slog.Any("err", err))
 		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
@@ -85,7 +85,7 @@ func revokeApiKey(ctx context.Context, w http.ResponseWriter, svc service.Authen
 		case errors.Is(err, repo.ErrNotFound):
 			response.WriteError(w, http.StatusNotFound)
 		default:
-			slog.Error("failed to revoke api key", "err", err)
+			slog.Error("failed to revoke api key", slog.Any("err", err))
 			response.WriteError(w, http.StatusInternalServerError)
 		}
 		return

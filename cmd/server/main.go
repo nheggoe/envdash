@@ -11,26 +11,43 @@ import (
 	"envdash/internal/router"
 	"envdash/internal/server"
 	"envdash/internal/service"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/joho/godotenv"
 )
 
 func main() {
-	_ = godotenv.Load()
-	cfg := config.MustLoad()
+	if err := run(); err != nil {
+		slog.Error("server failed", slog.Any("err", err))
+		os.Exit(1)
+	}
+}
 
-	slog.SetLogLoggerLevel(cfg.Server.LogLevel)
+func run() error {
+	_ = godotenv.Load()
+	// Use the selected format even when configuration fails to load.
+	var level slog.LevelVar
+	configureLogging(&level, config.LogFormat.LookupOrDefault())
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	level.Set(cfg.Server.LogLevel)
 
 	response.SetPrettyPrint(cfg.Response.PrettyPrint)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fs := firestore.MustFirestore(ctx, cfg.Database)
+	fs, err := firestore.New(ctx, cfg.Database)
+	if err != nil {
+		return err
+	}
 	defer fs.Close()
 
 	repos := fs.InitRepositories()
@@ -52,7 +69,16 @@ func main() {
 	mux := chained(router.New(cfg.Router, services))
 	srv := server.New(cfg.Server, mux)
 
-	if err := srv.Run(ctx); err != nil {
-		slog.Error("Server error", "err", err)
+	return srv.Run(ctx)
+}
+
+func configureLogging(level slog.Leveler, format string) {
+	opts := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler
+	if strings.EqualFold(format, "json") {
+		handler = slog.NewJSONHandler(os.Stderr, opts)
+	} else {
+		handler = slog.NewTextHandler(os.Stderr, opts)
 	}
+	slog.SetDefault(slog.New(handler))
 }

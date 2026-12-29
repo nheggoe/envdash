@@ -1,7 +1,7 @@
 package config
 
 import (
-	"log"
+	"fmt"
 	"os"
 )
 
@@ -10,6 +10,7 @@ const (
 	// Server
 	Port        EnvVar = "PORT"
 	LogLevel    EnvVar = "LOG_LEVEL"
+	LogFormat   EnvVar = "LOG_FORMAT"
 	PrettyPrint EnvVar = "PRETTY_PRINT"
 
 	// Router
@@ -38,6 +39,7 @@ type EnvVar string
 var defaults = map[EnvVar]string{
 	Port:                         "8080",
 	LogLevel:                     "INFO",
+	LogFormat:                    "text",
 	PrettyPrint:                  "false",
 	Prefix:                       "/envdash/v1",
 	CountryAPIURL:                "http://129.241.150.113:8080",
@@ -54,34 +56,36 @@ func (env EnvVar) Get() string {
 	return os.Getenv(string(env))
 }
 
-// LookupOrDefault checks if the env var is set; if not, it sets and returns
-// the registered default from the defaults map. The value is written back to
-// the environment because some libraries (e.g. Google Firestore ADC) read
-// env vars directly rather than going through our config.
+// LookupOrDefault returns the environment value or its registered default.
 func (env EnvVar) LookupOrDefault() string {
+	return env.LookupOr(defaults[env])
+}
+
+// LookupOr returns the environment value or fallback if unset.
+func (env EnvVar) LookupOr(fallback string) string {
 	if val, ok := os.LookupEnv(string(env)); ok {
 		return val
 	}
-	defVal, ok := defaults[env]
-	if !ok {
-		log.Fatalf("no default registered for %s", env)
-	}
-	env.Set(defVal)
-	return defVal
+	return fallback
 }
 
-// LookupOr checks if the env var is set; if not, it sets and returns val.
-// See LookupOrDefault for why the value is written back to the environment.
-func (env EnvVar) LookupOr(val string) string {
-	if val, ok := os.LookupEnv(string(env)); ok {
-		return val
+// applyDefaults also makes defaults available to libraries that read the
+// environment directly, such as Firestore's credentials provider.
+func applyDefaults() error {
+	for env, value := range defaults {
+		if err := env.setDefault(value); err != nil {
+			return err
+		}
 	}
-	env.Set(val)
-	return val
+	return BaseURL.setDefault("http://localhost:" + Port.Get())
 }
 
-func (env EnvVar) Set(val string) {
-	if err := os.Setenv(string(env), val); err != nil {
-		log.Fatalf("failed to set the %s=%q", env, val)
+func (env EnvVar) setDefault(value string) error {
+	if _, ok := os.LookupEnv(string(env)); ok {
+		return nil
 	}
+	if err := os.Setenv(string(env), value); err != nil {
+		return fmt.Errorf("set %s: %w", env, err)
+	}
+	return nil
 }

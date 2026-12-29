@@ -67,20 +67,29 @@ func postToSubscriber(ctx context.Context, notification model.Notification, payl
 
 	jsonByte, err := json.Marshal(payload)
 	if err != nil {
-		slog.Error("failed to marshal notification", "notification", notification, "error", err)
+		slog.Error("failed to marshal notification",
+			slog.String("id", notification.ID),
+			slog.Any("err", err),
+		)
 		return
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, notification.URL, bytes.NewReader(jsonByte))
 	if err != nil {
-		slog.Error("failed to create a request", "url", notification.URL, "error", err)
+		slog.Error("failed to create a request",
+			slog.String("id", notification.ID),
+			slog.Any("err", err),
+		)
 		return
 	}
 
 	client := http.DefaultClient
 	resp, err := client.Do(req)
 	if err != nil {
-		slog.Error("failed to notify subscriber", "id", notification.ID, "error", err)
+		slog.Error("failed to notify subscriber",
+			slog.String("id", notification.ID),
+			slog.Any("err", err),
+		)
 		return
 	}
 	defer resp.Body.Close()
@@ -146,7 +155,7 @@ func (svc *NotificationImpl) CountWebhooks(ctx context.Context) (int, error) {
 func (svc *NotificationImpl) CheckThresholds(ctx context.Context, isoCode string, features model.DashboardFeature) {
 	notes, err := svc.repo.GetByEvent(ctx, model.EventThreshold)
 	if err != nil {
-		slog.Error("failed to fetch threshold notifications", "error", err)
+		slog.Error("failed to fetch threshold notifications", slog.Any("err", err))
 		return
 	}
 
@@ -230,7 +239,10 @@ func compare(val float64, op model.Operator, threshold float64) bool {
 func (svc *NotificationImpl) Notify(ctx context.Context, event model.Event, countryISOCode string, timeStamp time.Time) {
 	subscribers, err := svc.repo.GetByEvent(ctx, event)
 	if err != nil {
-		slog.Error("failed to fetch subscribers", "event", event, "error", err)
+		slog.Error("failed to fetch subscribers",
+			slog.String("event", string(event)),
+			slog.Any("err", err),
+		)
 		return
 	}
 

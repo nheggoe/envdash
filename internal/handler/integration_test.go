@@ -30,7 +30,8 @@ func setupFirestoreEmulator(t *testing.T) *firestore.Firestore {
 	cfg := config.DatabaseConfig{
 		FirebaseProjectID: fmt.Sprintf("test-project-%s", projectID),
 	}
-	fs := firestore.MustFirestore(t.Context(), cfg)
+	fs, err := firestore.New(t.Context(), cfg)
+	require.NoError(t, err)
 	t.Cleanup(func() { fs.Close() })
 	return fs
 }

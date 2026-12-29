@@ -286,7 +286,7 @@ func buildSensorMap(sensors []OpenAQSensor) map[int]string {
 func (c *OpenAQClientImpl) Status(ctx context.Context) int {
 	res, err := c.Get(ctx, "/v3/locations?limit=1")
 	if err != nil {
-		slog.Error("openaq probe failed", "error", err)
+		slog.Error("openaq probe failed", slog.Any("err", err))
 		return http.StatusServiceUnavailable
 	}
 	defer res.Body.Close()

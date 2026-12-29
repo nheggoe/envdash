@@ -67,7 +67,7 @@ func NewNotificationHandler(prefix string, svc service.NotificationService) http
 func listAllRegisteredWebhooks(ctx context.Context, w http.ResponseWriter, svc service.NotificationService) {
 	webhooks, err := svc.GetAll(ctx)
 	if err != nil {
-		slog.Error("failed to retrieve all webhooks", "err", err)
+		slog.Error("failed to retrieve all webhooks", slog.Any("err", err))
 		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
@@ -98,7 +98,7 @@ func registerNewWebhook(ctx context.Context, w http.ResponseWriter, svc service.
 			return
 		}
 
-		slog.Error("failed to create new notification", "err", err)
+		slog.Error("failed to create new notification", slog.Any("err", err))
 		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}

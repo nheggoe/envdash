@@ -53,7 +53,7 @@ func serveHTML(w http.ResponseWriter, html []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(html); err != nil {
-		slog.Error("failed to serve api reference", "error", err)
+		slog.Error("failed to serve api reference", slog.Any("err", err))
 	}
 }
 
@@ -61,6 +61,6 @@ func serveOpenAPISpec(w http.ResponseWriter, spec []byte) {
 	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(spec); err != nil {
-		slog.Error("failed to serve openapi spec", "error", err)
+		slog.Error("failed to serve openapi spec", slog.Any("err", err))
 	}
 }

@@ -54,7 +54,7 @@ func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.C
 
 func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
 	path := fmt.Sprintf("/v3.1/alpha?codes=%s", strings.Join(codes, ","))
-	slog.Debug("generated path", "path", path)
+	slog.Debug("generated path", slog.String("path", path))
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
@@ -82,7 +82,7 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 func (c *CountryClientImpl) Status(ctx context.Context) int {
 	res, err := c.Get(ctx, "/v3.1/alpha/no?fields=name&limit=1")
 	if err != nil {
-		slog.Error("countries probe failed", "error", err)
+		slog.Error("countries probe failed", slog.Any("err", err))
 		return http.StatusServiceUnavailable
 	}
 	defer res.Body.Close()

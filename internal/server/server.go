@@ -29,7 +29,7 @@ func New(cfg config.ServerConfig, handler http.Handler) *Server {
 func (s *Server) Run(ctx context.Context) error {
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("Server started", "addr", s.http.Addr)
+		slog.Info("server started", slog.String("addr", s.http.Addr))
 		err := s.http.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
@@ -46,7 +46,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 // shutdown gracefully shuts down the server with a timeout.
 func (s *Server) shutdown() error {
-	slog.Info("Gracefully shutting down")
+	slog.Info("gracefully shutting down")
 	const shutDownTimer = 10 * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), shutDownTimer)
 	defer cancel()

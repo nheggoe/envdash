@@ -4,7 +4,7 @@ import (
 	"context"
 	"envdash/internal/config"
 	"envdash/internal/repo"
-	"log"
+	"fmt"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/grpc/codes"
@@ -25,14 +25,13 @@ type Firestore struct {
 	client *firestore.Client
 }
 
-// MustFirestore initializes a new Firestore client using the given
-// config. Panics if the client cannot be created.
-func MustFirestore(ctx context.Context, cfg config.DatabaseConfig) *Firestore {
+// New initializes a Firestore client for the configured project.
+func New(ctx context.Context, cfg config.DatabaseConfig) (*Firestore, error) {
 	client, err := firestore.NewClient(ctx, cfg.FirebaseProjectID)
 	if err != nil {
-		log.Fatalf("failed to create firestore client: %v", err)
+		return nil, fmt.Errorf("create firestore client: %w", err)
 	}
-	return &Firestore{client: client}
+	return &Firestore{client: client}, nil
 }
 
 // InitRepositories creates all repository instances from a single Firestore connection.

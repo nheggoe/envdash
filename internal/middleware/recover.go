@@ -2,8 +2,6 @@ package middleware
 
 import (
 	"envdash/internal/response"
-	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -15,10 +13,12 @@ func Recover(next http.Handler) http.Handler {
 			if err := recover(); err != nil {
 				response.WriteError(w, http.StatusInternalServerError)
 				slog.Error("recovered from panic",
-					"request", fmt.Sprintf("%s %s", r.Method, r.URL),
-					"err", err,
+					slog.String("method", r.Method),
+					slog.String("path", logPath(r.URL.Path)),
+					slog.String("request_id", RequestID(r)),
+					slog.Any("err", err),
+					slog.String("stack", string(debug.Stack())),
 				)
-				log.Println(string(debug.Stack()))
 			}
 		}()
 

@@ -27,6 +27,6 @@ func WriteJSON(w http.ResponseWriter, status int, data any) {
 	}
 
 	if err := enc.Encode(data); err != nil {
-		slog.Error("failed to write json response", "err", err)
+		slog.Error("failed to write json response", slog.Any("err", err))
 	}
 }

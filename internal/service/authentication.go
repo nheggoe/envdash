@@ -9,7 +9,6 @@ import (
 	"envdash/internal/util"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 )
 
@@ -37,7 +36,6 @@ func NewAuthService(repo repo.AuthenticationRepo) *AuthenticationImpl {
 func (svc *AuthenticationImpl) Authenticate(ctx context.Context, apiKey string) error {
 	exists, err := svc.repo.Exists(ctx, apiKey)
 	if err != nil {
-		slog.Error("failed to check for api key", "err", err)
 		return err
 	}
 	if !exists {

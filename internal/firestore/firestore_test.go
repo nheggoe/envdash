@@ -30,7 +30,10 @@ func setupTest(t *testing.T) (*Firestore, context.Context) {
 	t.Cleanup(cancel)
 
 	cfg := config.DatabaseConfig{FirebaseProjectID: projectID}
-	fs := MustFirestore(ctx, cfg)
+	fs, err := New(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return fs, ctx
 }
 

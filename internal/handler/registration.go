@@ -82,7 +82,7 @@ func register(ctx context.Context, w http.ResponseWriter, svc service.Registrati
 			response.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		slog.Error("Registration creation failed", "error", err)
+		slog.Error("registration creation failed", slog.Any("err", err))
 		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
@@ -151,7 +151,10 @@ func replaceRegistrationByID(ctx context.Context, w http.ResponseWriter, svc ser
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
 			return
 		}
-		slog.Error("failed to replace registration", "id", id, "err", err)
+		slog.Error("failed to replace registration",
+			slog.String("id", id),
+			slog.Any("err", err),
+		)
 		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
@@ -179,7 +182,10 @@ func updateRegistrationByID(ctx context.Context, w http.ResponseWriter, svc serv
 			response.WriteError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		slog.Error("failed to update registration", "id", id, "err", err)
+		slog.Error("failed to update registration",
+			slog.String("id", id),
+			slog.Any("err", err),
+		)
 		response.WriteError(w, http.StatusInternalServerError)
 		return
 	}
@@ -196,10 +202,9 @@ func deleteRegistrationByID(ctx context.Context, w http.ResponseWriter, svc serv
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, service.ErrRegistrationNotFound.Error())
 		default:
-			slog.Error(
-				"failed to delete registration",
-				"id", id,
-				"err", err,
+			slog.Error("failed to delete registration",
+				slog.String("id", id),
+				slog.Any("err", err),
 			)
 			response.WriteError(w, http.StatusInternalServerError)
 		}
@@ -236,7 +241,7 @@ func deleteRegistrations(ctx context.Context, w http.ResponseWriter, svc service
 		case errors.Is(err, service.ErrRegistrationNotFound):
 			response.WriteError(w, http.StatusNotFound, err.Error())
 		default:
-			slog.Error("failed to batch delete registrations", "err", err)
+			slog.Error("failed to batch delete registrations", slog.Any("err", err))
 			response.WriteError(w, http.StatusInternalServerError)
 		}
 		return

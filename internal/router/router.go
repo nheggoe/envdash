@@ -20,7 +20,7 @@ func New(cfg config.RouterConfig, services service.Services) http.Handler {
 	register(handler.EndpointNotification, handler.NewNotificationHandler(prefix, services.Notification))
 	register(handler.EndpointSpec, handler.NewSpecHandler(prefix, cfg.BaseURL))
 
-	slog.Info("Router initialized", "prefix", prefix)
+	slog.Info("router initialized", slog.String("prefix", prefix))
 
 	return mux
 }

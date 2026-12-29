@@ -37,12 +37,12 @@ func (r *CacheRepo) Purge(ctx context.Context) error {
 	bw := r.client.BulkWriter(ctx)
 	for _, doc := range docs {
 		if _, err := bw.Delete(doc.Ref); err != nil {
-			slog.Error("failed to delete cache", "err", err)
+			slog.Error("failed to delete cache", slog.Any("err", err))
 		}
 	}
 	bw.End()
 
-	slog.Info("cache purge completed", "deleted", len(docs))
+	slog.Info("cache purge completed", slog.Int("deleted", len(docs)))
 	return nil
 }
 
@@ -79,7 +79,10 @@ func (r *CacheRepo) GetCache(ctx context.Context, key string) ([]byte, bool, err
 	}
 	if time.Now().After(entry.ExpiresAt) {
 		if _, err := r.client.Collection(collectionCache).Doc(key).Delete(ctx); err != nil && status.Code(err) != codes.NotFound {
-			slog.Warn("cache cleanup failed", "key", key, "error", err)
+			slog.Warn("cache cleanup failed",
+				slog.String("key", key),
+				slog.Any("err", err),
+			)
 		}
 		return nil, false, nil
 	}

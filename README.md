@@ -50,6 +50,7 @@ example is provided in [`.env.example`](.env.example). Variables marked with `*`
 | -------------- | ------- | -------------------------------------------------------------------------------------------------------- |
 | `PORT`         | `8080`  | The port number the server will be listening on.                                                         |
 | `LOG_LEVEL`    | `INFO`  | Configure the logger level, supports `DEBUG`, `INFO`, `WARN`, `ERROR`. (from most verbose to most quiet) |
+| `LOG_FORMAT`   | `text`  | Write structured logs to stderr as `text` or `json`.                                                     |
 | `PRETTY_PRINT` | `false` | Configure if the server should response with formatted JSON string.                                      |
 
 ### Router Config

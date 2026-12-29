@@ -11,6 +11,7 @@ ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 FROM alpine:3.23
+ENV LOG_FORMAT=json
 
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S app \

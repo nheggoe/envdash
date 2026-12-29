@@ -56,7 +56,7 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 func (c *MeteoClientImpl) Status(ctx context.Context) int {
 	res, err := c.Get(ctx, "/v1/forecast?latitude=0&longitude=0&hourly=temperature_2m")
 	if err != nil {
-		slog.Error("meteo probe failed", "error", err)
+		slog.Error("meteo probe failed", slog.Any("err", err))
 		return http.StatusServiceUnavailable
 	}
 	defer res.Body.Close()

@@ -37,7 +37,7 @@ func NewAuthenticationMiddleWare(svc service.AuthenticationService, cfg config.R
 					response.WriteError(w, http.StatusForbidden, "invalid api key")
 					return
 				}
-				slog.Error("authentication check failed", "error", err)
+				slog.Error("authentication check failed", slog.Any("err", err))
 				response.WriteError(w, http.StatusInternalServerError)
 				return
 			}
@@ -52,7 +52,10 @@ func buildAllowedPaths(prefix string, paths []string) []string {
 	for _, path := range paths {
 		result, err := url.JoinPath(prefix, path)
 		if err != nil {
-			slog.Warn("invalid public path", "path", path)
+			slog.Warn("invalid public path",
+				slog.String("path", path),
+				slog.Any("err", err),
+			)
 			continue
 		}
 		allowed = append(allowed, normalizePath(result))

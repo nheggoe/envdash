@@ -86,7 +86,7 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 func (c *NominatimClientImpl) Status(ctx context.Context) int {
 	res, err := c.Get(ctx, "/search?q=Oslo&format=json&limit=1")
 	if err != nil {
-		slog.Error("nominatim probe failed", "error", err)
+		slog.Error("nominatim probe failed", slog.Any("err", err))
 		return http.StatusServiceUnavailable
 	}
 	defer res.Body.Close()

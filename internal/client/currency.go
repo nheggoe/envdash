@@ -84,7 +84,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.C
 func (c *CurrencyClientImpl) Status(ctx context.Context) int {
 	res, err := c.Get(ctx, "/currency/NOK")
 	if err != nil {
-		slog.Error("currency probe failed", "error", err)
+		slog.Error("currency probe failed", slog.Any("err", err))
 		return http.StatusServiceUnavailable
 	}
 	defer res.Body.Close()

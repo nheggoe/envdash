@@ -217,7 +217,7 @@ func doCachedJSON[T any](
 ) (T, error) {
 	value, err, _ := group.Do(key, func() (any, error) {
 		if cached, ok := getCachedJSON[T](ctx, cache, key); ok {
-			slog.Debug("cache hit", "key", key)
+			slog.Debug("cache hit", slog.String("key", key))
 			return cached, nil
 		}
 
@@ -243,7 +243,10 @@ func doCachedJSON[T any](
 func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string) (T, bool) {
 	raw, ok, err := cache.GetCache(ctx, key)
 	if err != nil {
-		slog.Debug("cache get failed", "key", key, "error", err)
+		slog.Debug("cache get failed",
+			slog.String("key", key),
+			slog.Any("err", err),
+		)
 		return zeroValue[T](), false
 	}
 	if !ok {
@@ -252,7 +255,10 @@ func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string)
 
 	var value T
 	if err := json.Unmarshal(raw, &value); err != nil {
-		slog.Warn("cache unmarshal failed", "key", key, "error", err)
+		slog.Warn("cache unmarshal failed",
+			slog.String("key", key),
+			slog.Any("err", err),
+		)
 		return zeroValue[T](), false
 	}
 	return value, true
@@ -261,11 +267,17 @@ func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string)
 func setCachedJSON(ctx context.Context, cache repo.CacheRepo, key string, value any, ttl time.Duration) {
 	raw, err := json.Marshal(value)
 	if err != nil {
-		slog.Warn("cache marshal failed", "key", key, "error", err)
+		slog.Warn("cache marshal failed",
+			slog.String("key", key),
+			slog.Any("err", err),
+		)
 		return
 	}
 	if err := cache.SetCache(ctx, key, raw, ttl); err != nil {
-		slog.Warn("cache set failed", "key", key, "error", err)
+		slog.Warn("cache set failed",
+			slog.String("key", key),
+			slog.Any("err", err),
+		)
 	}
 }
 
