@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/client"
 	"envdash/internal/model"
 	"envdash/internal/repo"
@@ -185,7 +185,7 @@ func createTestRegistration(t *testing.T, handler http.Handler, body string) mod
 		t.Fatalf("setup: expected 201, got %d", rec.Code)
 	}
 	var reg model.Registration
-	if err := json.NewDecoder(rec.Body).Decode(&reg); err != nil {
+	if err := json.UnmarshalRead(rec.Body, &reg); err != nil {
 		t.Fatalf("setup: failed to decode: %v", err)
 	}
 	return reg
@@ -225,6 +225,18 @@ func TestRegistrationHandler_Register(t *testing.T) {
 			wantStatus:  http.StatusBadRequest,
 		},
 		{
+			name:        "duplicate field",
+			body:        `{"country":"Norway","country":"Sweden","features":{"temperature":true}}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "second JSON value",
+			body:        `{"country":"Norway","features":{"temperature":true}} {}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
 			name:        "invalid JSON",
 			body:        `{invalid`,
 			contentType: "application/json",
@@ -248,7 +260,7 @@ func TestRegistrationHandler_Register(t *testing.T) {
 
 			if tt.wantStatus == http.StatusCreated {
 				var result model.Registration
-				if err := json.NewDecoder(rec.Body).Decode(&result); err != nil {
+				if err := json.UnmarshalRead(rec.Body, &result); err != nil {
 					t.Fatalf("failed to decode response: %v", err)
 				}
 				if result.ID == "" {
@@ -277,7 +289,7 @@ func TestRegistrationHandler_Register_InvalidISOCodeMessage(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
 	var apiErr response.APIError
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&apiErr))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &apiErr))
 	assert.Equal(t, `isoCode "j" is invalid`, apiErr.Message)
 }
 
@@ -304,7 +316,7 @@ func TestRegistrationHandler_GetByID(t *testing.T) {
 
 			if tt.wantStatus == http.StatusOK {
 				var reg model.Registration
-				if err := json.NewDecoder(rec.Body).Decode(&reg); err != nil {
+				if err := json.UnmarshalRead(rec.Body, &reg); err != nil {
 					t.Fatalf("failed to decode: %v", err)
 				}
 				if reg.Country != "Norway" {
@@ -320,11 +332,7 @@ func TestRegistrationHandler_GetAll(t *testing.T) {
 
 	// Empty list
 	rec := doRequest(t, handler, http.MethodGet, "/registrations/", "")
-	var regs []model.Registration
-	_ = json.NewDecoder(rec.Body).Decode(&regs)
-	if len(regs) != 0 {
-		t.Errorf("expected empty list, got %d", len(regs))
-	}
+	require.Equal(t, "[]", rec.Body.String())
 
 	// Add two registrations
 	createTestRegistration(t, handler, `{"country":"Norway","isoCode":"NO"}`)
@@ -332,7 +340,7 @@ func TestRegistrationHandler_GetAll(t *testing.T) {
 
 	rec = doRequest(t, handler, http.MethodGet, "/registrations/", "")
 	var allRegs []model.Registration
-	_ = json.NewDecoder(rec.Body).Decode(&allRegs)
+	require.NoError(t, json.UnmarshalRead(rec.Body, &allRegs))
 	if len(allRegs) != 2 {
 		t.Errorf("expected 2 registrations, got %d", len(allRegs))
 	}
@@ -493,7 +501,7 @@ func TestRegistrationHandler_MethodNotAllowed(t *testing.T) {
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		var apiErr response.APIError
-		_ = json.NewDecoder(rec.Body).Decode(&apiErr)
+		_ = json.UnmarshalRead(rec.Body, &apiErr)
 		t.Errorf("expected status %d, got %d (body: %+v)", http.StatusMethodNotAllowed, rec.Code, apiErr)
 	}
 }

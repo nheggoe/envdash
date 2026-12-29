@@ -98,7 +98,12 @@ func TestCachedCountryClient_GetByCode_CachesResponses(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, country, first)
-	assert.Equal(t, country, second)
+	assert.Equal(t, country.CCA2, second.CCA2)
+	assert.Equal(t, country.Name, second.Name)
+	assert.Equal(t, []float64{}, second.LatLng)
+	assert.Equal(t, []string{}, second.Capital)
+	assert.NotNil(t, second.Currencies)
+	assert.Empty(t, second.Currencies)
 	next.AssertNumberOfCalls(t, "GetByCodes", 1)
 }
 

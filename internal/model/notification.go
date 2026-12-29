@@ -1,7 +1,8 @@
 package model
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"envdash/internal/util"
 	"fmt"
 	"net/url"
@@ -29,9 +30,9 @@ func ParseEvent(s string) (Event, error) {
 	}
 }
 
-func (e *Event) UnmarshalJSON(data []byte) error {
+func (e *Event) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	var s string
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err := json.UnmarshalDecode(dec, &s); err != nil {
 		return err
 	}
 	parsed, err := ParseEvent(s)
@@ -61,9 +62,9 @@ func ParseThresholdField(s string) (ThresholdField, error) {
 	}
 }
 
-func (f *ThresholdField) UnmarshalJSON(data []byte) error {
+func (f *ThresholdField) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	var s string
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err := json.UnmarshalDecode(dec, &s); err != nil {
 		return err
 	}
 	parsed, err := ParseThresholdField(s)
@@ -93,9 +94,9 @@ func ParseOperator(s string) (Operator, error) {
 	}
 }
 
-func (o *Operator) UnmarshalJSON(data []byte) error {
+func (o *Operator) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	var s string
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err := json.UnmarshalDecode(dec, &s); err != nil {
 		return err
 	}
 	parsed, err := ParseOperator(s)
@@ -134,7 +135,7 @@ type Notification struct {
 	URL            string     `json:"url" firestore:"url"`
 	CountryISOCode string     `json:"country,omitempty" firestore:"country,omitempty"`
 	Event          Event      `json:"event" firestore:"event"`
-	Threshold      *Threshold `json:"threshold,omitempty" firestore:"threshold,omitempty"`
+	Threshold      *Threshold `json:"threshold,omitzero" firestore:"threshold,omitempty"`
 }
 
 // Validate checks the Notification's fields for validity, returning an error if

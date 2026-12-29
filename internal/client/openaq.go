@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -190,7 +190,7 @@ func (c *OpenAQClientImpl) getLocationsPage(ctx context.Context, lat, lon float6
 	}
 
 	var data openAQLocationsResponse
-	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+	if err := json.UnmarshalRead(res.Body, &data); err != nil {
 		return nil, &APIError{Service: "openaq", Err: err}
 	}
 
@@ -215,7 +215,7 @@ func (c *OpenAQClientImpl) getLatest(ctx context.Context, locationID int, cutoff
 	}
 
 	var data openAQLatestResponse
-	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+	if err := json.UnmarshalRead(res.Body, &data); err != nil {
 		return nil, &APIError{Service: "openaq", Err: err}
 	}
 

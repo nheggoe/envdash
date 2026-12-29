@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"errors"
 	"fmt"
@@ -43,7 +43,7 @@ func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.C
 	}
 
 	var countries []model.Country
-	if err := json.NewDecoder(res.Body).Decode(&countries); err != nil {
+	if err := json.UnmarshalRead(res.Body, &countries); err != nil {
 		return model.Country{}, &APIError{Service: "country", Err: err}
 	}
 	if len(countries) == 0 {
@@ -70,7 +70,7 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 	}
 
 	var countries []model.Country
-	if err := json.NewDecoder(res.Body).Decode(&countries); err != nil {
+	if err := json.UnmarshalRead(res.Body, &countries); err != nil {
 		return nil, &APIError{Service: "country", Err: err}
 	}
 	if len(countries) == 0 {

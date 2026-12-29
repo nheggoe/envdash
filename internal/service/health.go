@@ -87,7 +87,7 @@ func NewHealthService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi
 func (s HealthImpl) ServiceHealth(ctx context.Context) model.ServiceHealth {
 	h := model.ServiceHealth{
 		Version: "v1",
-		Uptime:  time.Duration(time.Since(startTime).Seconds()),
+		Uptime:  int64(time.Since(startTime) / time.Second),
 	}
 
 	// health check to all services happens concurrently

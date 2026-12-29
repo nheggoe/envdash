@@ -2,7 +2,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"envdash/internal/service"
 	"fmt"
@@ -155,7 +155,7 @@ func TestNotificationHandler_DeleteMany(t *testing.T) {
 				var apiErr struct {
 					Message string `json:"message"`
 				}
-				if err := json.NewDecoder(rec.Body).Decode(&apiErr); err != nil {
+				if err := json.UnmarshalRead(rec.Body, &apiErr); err != nil {
 					t.Fatalf("failed to decode error response: %v", err)
 				}
 				if !strings.Contains(apiErr.Message, tt.wantMessagePart) {
@@ -260,7 +260,7 @@ func TestNotificationHandler_GetAll(t *testing.T) {
 	}
 
 	var notifications []model.Notification
-	if err := json.NewDecoder(rec.Body).Decode(&notifications); err != nil {
+	if err := json.UnmarshalRead(rec.Body, &notifications); err != nil {
 		t.Fatalf("failed to decode: %v", err)
 	}
 	if len(notifications) != 3 {

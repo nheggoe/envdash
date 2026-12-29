@@ -8,13 +8,13 @@ type Dashboard struct {
 }
 
 type DashboardFeature struct {
-	Temperature      *float64           `json:"temperature,omitempty"`
-	Precipitation    *float64           `json:"precipitation,omitempty"`
-	AirQuality       *AirQuality        `json:"airQuality,omitempty"`
-	Capital          *string            `json:"capital,omitempty"`
-	Coordinates      *Coordinates       `json:"coordinates,omitempty"`
-	Population       *int               `json:"population,omitempty"`
-	Area             *float64           `json:"area,omitempty"`
+	Temperature      *float64           `json:"temperature,omitzero"`
+	Precipitation    *float64           `json:"precipitation,omitzero"`
+	AirQuality       *AirQuality        `json:"airQuality,omitzero"`
+	Capital          *string            `json:"capital,omitzero"`
+	Coordinates      *Coordinates       `json:"coordinates,omitzero"`
+	Population       *int               `json:"population,omitzero"`
+	Area             *float64           `json:"area,omitzero"`
 	TargetCurrencies map[string]float64 `json:"targetCurrencies,omitempty"`
 }
 

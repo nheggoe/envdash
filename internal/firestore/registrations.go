@@ -91,10 +91,6 @@ func (r *RegistrationRepo) GetAll(ctx context.Context) ([]model.Registration, er
 		results = append(results, reg)
 	}
 
-	// Returns an empty list instead of nil if no document exists.
-	if results == nil {
-		return []model.Registration{}, nil
-	}
 	return results, nil
 }
 

@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"errors"
 	"fmt"
@@ -70,7 +70,7 @@ func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.C
 	}
 
 	var currency model.Currency
-	if err := json.NewDecoder(res.Body).Decode(&currency); err != nil {
+	if err := json.UnmarshalRead(res.Body, &currency); err != nil {
 		return model.Currency{}, &APIError{Service: "currency", Err: err}
 	}
 

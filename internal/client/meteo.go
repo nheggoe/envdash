@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -46,7 +46,7 @@ func (c *MeteoClientImpl) GetForecast(ctx context.Context, lat, lon float64) ([]
 	}
 
 	var data meteoResponse
-	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+	if err := json.UnmarshalRead(res.Body, &data); err != nil {
 		return nil, nil, &APIError{Service: "meteo", Err: err}
 	}
 

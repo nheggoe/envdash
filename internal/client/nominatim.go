@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -77,7 +77,7 @@ func (c *NominatimClientImpl) fetchCoordinates(ctx context.Context, query string
 	}
 
 	var data nominatimResponse
-	if err := json.NewDecoder(res.Body).Decode(&data); err != nil {
+	if err := json.UnmarshalRead(res.Body, &data); err != nil {
 		return nil, &APIError{Service: "nominatim", Err: err}
 	}
 	return data, nil

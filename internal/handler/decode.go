@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"strings"
@@ -34,7 +34,7 @@ func decodeJSON[T any](r *http.Request) decodeResult[T] {
 		return decodeResult[T]{err: &decodeError{statusCode: http.StatusUnsupportedMediaType, message: "Content-Type must be application/json"}}
 	}
 	var v T
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	if err := json.UnmarshalRead(r.Body, &v); err != nil {
 		return decodeResult[T]{err: &decodeError{statusCode: http.StatusBadRequest, message: fmt.Sprintf("invalid JSON: %v", err)}}
 	}
 	return decodeResult[T]{result: v}

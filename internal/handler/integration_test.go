@@ -3,7 +3,7 @@
 package handler
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/config"
 	"envdash/internal/firestore"
 	"envdash/internal/model"
@@ -61,7 +61,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code)
 
 	var created model.Registration
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&created))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &created))
 	assert.NotEmpty(t, created.ID)
 	assert.NotEmpty(t, created.LastChange)
 
@@ -72,7 +72,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var fetched model.Registration
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&fetched))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &fetched))
 	assert.Equal(t, id, fetched.ID)
 	assert.Equal(t, "Norway", fetched.Country)
 	assert.Equal(t, "NO", fetched.IsoCode)
@@ -83,7 +83,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var all []model.Registration
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&all))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &all))
 	assert.GreaterOrEqual(t, len(all), 1)
 
 	// PUT — replace
@@ -92,7 +92,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 
 	rec = doRequest(t, h, http.MethodGet, "/registrations/"+id+"/", "")
 	var replaced model.Registration
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&replaced))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &replaced))
 	assert.Equal(t, "Sweden", replaced.Country)
 	assert.Equal(t, "SE", replaced.IsoCode)
 
@@ -102,7 +102,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 
 	rec = doRequest(t, h, http.MethodGet, "/registrations/"+id+"/", "")
 	var patched model.Registration
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&patched))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &patched))
 	assert.Equal(t, "Norway", patched.Country)
 
 	// DELETE
@@ -126,7 +126,7 @@ func TestIntegration_NotificationLifecycle(t *testing.T) {
 	var createResp struct {
 		ID string `json:"id"`
 	}
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&createResp))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &createResp))
 	assert.NotEmpty(t, createResp.ID)
 
 	id := createResp.ID
@@ -139,7 +139,7 @@ func TestIntegration_NotificationLifecycle(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var fetched model.Notification
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&fetched))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &fetched))
 	assert.Equal(t, id, fetched.ID)
 	assert.Equal(t, "https://example.com/hook", fetched.URL)
 	assert.Equal(t, model.EventRegister, fetched.Event)
@@ -149,7 +149,7 @@ func TestIntegration_NotificationLifecycle(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	var all []model.Notification
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&all))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &all))
 	assert.GreaterOrEqual(t, len(all), 1)
 
 	// DELETE single
@@ -174,8 +174,8 @@ func TestIntegration_NotificationDeleteMany(t *testing.T) {
 	var resp1, resp2 struct {
 		ID string `json:"id"`
 	}
-	require.NoError(t, json.NewDecoder(rec1.Body).Decode(&resp1))
-	require.NoError(t, json.NewDecoder(rec2.Body).Decode(&resp2))
+	require.NoError(t, json.UnmarshalRead(rec1.Body, &resp1))
+	require.NoError(t, json.UnmarshalRead(rec2.Body, &resp2))
 
 	// DELETE many
 	body := `{"ids":["` + resp1.ID + `","` + resp2.ID + `"]}`

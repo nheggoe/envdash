@@ -3,7 +3,7 @@
 package handler
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/config"
 	"envdash/internal/firestore"
 	"envdash/internal/middleware"
@@ -56,7 +56,7 @@ func newWebhookRecorder(t *testing.T) *webhookRecorder {
 		defer r.Body.Close()
 
 		var payload capturedWebhook
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if err := json.UnmarshalRead(r.Body, &payload); err != nil {
 			t.Errorf("decode webhook payload: %v", err)
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -580,7 +580,7 @@ func (a *specApp) CreateRegistration(t *testing.T, body string) model.Registrati
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
 	var registration model.Registration
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&registration))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &registration))
 
 	return registration
 }
@@ -594,7 +594,7 @@ func (a *specApp) CreateNotification(t *testing.T, body string) string {
 	var notificationResponse struct {
 		ID string `json:"id"`
 	}
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&notificationResponse))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &notificationResponse))
 	require.NotEmpty(t, notificationResponse.ID)
 
 	return notificationResponse.ID
@@ -672,7 +672,7 @@ func TestSpecIntegration_Dashboard_AggregatesDataAndCachesUpstreamResponses(t *t
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	var dashboard model.Dashboard
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&dashboard))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 
 	assert.Equal(t, "Norway", dashboard.Country)
 	assert.Equal(t, "NO", dashboard.IsoCode)
@@ -727,7 +727,7 @@ func TestSpecIntegration_Dashboard_WorksWhenRegistrationUsesCountryOrIsoCodeOnly
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 		var dashboard model.Dashboard
-		require.NoError(t, json.NewDecoder(rec.Body).Decode(&dashboard))
+		require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 		assert.Equal(t, "Norway", dashboard.Country)
 		assert.Equal(t, "NO", dashboard.IsoCode)
 	})
@@ -743,7 +743,7 @@ func TestSpecIntegration_Dashboard_WorksWhenRegistrationUsesCountryOrIsoCodeOnly
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 		var dashboard model.Dashboard
-		require.NoError(t, json.NewDecoder(rec.Body).Decode(&dashboard))
+		require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 		assert.Equal(t, "Norway", dashboard.Country)
 		assert.Equal(t, "NO", dashboard.IsoCode)
 	})
@@ -766,7 +766,7 @@ func TestSpecIntegration_Dashboard_NoStationsAndPartialFailures(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 		var dashboard model.Dashboard
-		require.NoError(t, json.NewDecoder(rec.Body).Decode(&dashboard))
+		require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 		require.NotNil(t, dashboard.Features.AirQuality)
 		assert.Equal(t, -1.0, dashboard.Features.AirQuality.PM25)
 		assert.Equal(t, -1.0, dashboard.Features.AirQuality.PM10)
@@ -793,7 +793,7 @@ func TestSpecIntegration_Dashboard_NoStationsAndPartialFailures(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 		var raw map[string]any
-		require.NoError(t, json.NewDecoder(rec.Body).Decode(&raw))
+		require.NoError(t, json.UnmarshalRead(rec.Body, &raw))
 
 		features, ok := raw["features"].(map[string]any)
 		require.True(t, ok)
@@ -990,7 +990,7 @@ func TestSpecIntegration_Status_ReportsUpstreamCodesAndMetadata(t *testing.T) {
 			Version        string `json:"version"`
 			Uptime         int64  `json:"uptime"`
 		}
-		require.NoError(t, json.NewDecoder(rec.Body).Decode(&payload))
+		require.NoError(t, json.UnmarshalRead(rec.Body, &payload))
 
 		assert.Equal(t, http.StatusOK, payload.CountriesAPI)
 		assert.Equal(t, http.StatusOK, payload.MeteoAPI)
@@ -1015,7 +1015,7 @@ func TestSpecIntegration_Status_ReportsUpstreamCodesAndMetadata(t *testing.T) {
 		var payload struct {
 			MeteoAPI int `json:"meteo_api"`
 		}
-		require.NoError(t, json.NewDecoder(rec.Body).Decode(&payload))
+		require.NoError(t, json.UnmarshalRead(rec.Body, &payload))
 		assert.Equal(t, http.StatusServiceUnavailable, payload.MeteoAPI)
 	})
 }
@@ -1037,7 +1037,7 @@ func assertJSONErrorResponse(t *testing.T, rec *httptest.ResponseRecorder, wantS
 	require.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 
 	var apiErr response.APIError
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&apiErr))
+	require.NoError(t, json.UnmarshalRead(rec.Body, &apiErr))
 	assert.Equal(t, wantStatus, apiErr.Status)
 	assert.Equal(t, http.StatusText(wantStatus), apiErr.Error)
 
@@ -1095,5 +1095,5 @@ func writeStubJSON(w http.ResponseWriter, status int, data any) {
 	if status != http.StatusOK {
 		return
 	}
-	_ = json.NewEncoder(w).Encode(data)
+	_ = json.MarshalWrite(w, data)
 }

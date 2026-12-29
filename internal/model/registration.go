@@ -4,7 +4,7 @@ type Registration struct {
 	ID         string    `json:"id,omitempty" firestore:"id,omitempty"`
 	Country    string    `json:"country,omitempty" firestore:"country,omitempty"`
 	IsoCode    string    `json:"isoCode,omitempty" firestore:"isoCode,omitempty"`
-	Features   *Features `json:"features,omitempty" firestore:"features,omitempty"`
+	Features   *Features `json:"features,omitzero" firestore:"features,omitempty"`
 	LastChange string    `json:"lastChange,omitempty" firestore:"lastChange,omitempty"`
 }
 type Features struct {
@@ -21,22 +21,22 @@ type Features struct {
 // RegistrationPatch represents a partial update to a Registration.
 // Nil fields are omitted from the update.
 type RegistrationPatch struct {
-	Country  *string        `json:"country,omitempty"`
-	IsoCode  *string        `json:"isoCode,omitempty"`
-	Features *FeaturesPatch `json:"features,omitempty"`
+	Country  *string        `json:"country,omitzero"`
+	IsoCode  *string        `json:"isoCode,omitzero"`
+	Features *FeaturesPatch `json:"features,omitzero"`
 }
 
 // FeaturesPatch represents a partial update to Features.
 // Pointer fields distinguish "not sent" from "explicitly set to false/empty".
 type FeaturesPatch struct {
-	Temperature      *bool     `json:"temperature,omitempty"`
-	Precipitation    *bool     `json:"precipitation,omitempty"`
-	AirQuality       *bool     `json:"airQuality,omitempty"`
-	Capital          *bool     `json:"capital,omitempty"`
-	Coordinates      *bool     `json:"coordinates,omitempty"`
-	Population       *bool     `json:"population,omitempty"`
-	Area             *bool     `json:"area,omitempty"`
-	TargetCurrencies *[]string `json:"targetCurrencies,omitempty"`
+	Temperature      *bool     `json:"temperature,omitzero"`
+	Precipitation    *bool     `json:"precipitation,omitzero"`
+	AirQuality       *bool     `json:"airQuality,omitzero"`
+	Capital          *bool     `json:"capital,omitzero"`
+	Coordinates      *bool     `json:"coordinates,omitzero"`
+	Population       *bool     `json:"population,omitzero"`
+	Area             *bool     `json:"area,omitzero"`
+	TargetCurrencies *[]string `json:"targetCurrencies,omitzero"`
 }
 
 // ToFields converts the patch into a map of only the provided fields.

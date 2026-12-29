@@ -3,7 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"envdash/internal/util"
@@ -260,7 +260,7 @@ type webhookPayload struct {
 	Country string                 `json:"country"`
 	Event   model.Event            `json:"event"`
 	Time    string                 `json:"time"`
-	Details *webhookPayloadDetails `json:"details,omitempty"`
+	Details *webhookPayloadDetails `json:"details,omitzero"`
 }
 
 type webhookPayloadDetails struct {

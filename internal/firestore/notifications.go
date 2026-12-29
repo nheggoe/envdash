@@ -70,9 +70,6 @@ func (r *NotificationRepo) GetAll(ctx context.Context) ([]model.Notification, er
 		}
 		results = append(results, notification)
 	}
-	if results == nil {
-		return []model.Notification{}, nil
-	}
 	return results, nil
 }
 

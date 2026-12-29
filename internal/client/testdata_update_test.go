@@ -96,4 +96,3 @@ func fixtureKey(r *http.Request) string {
 	}
 	return key
 }
-

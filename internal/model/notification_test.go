@@ -1,7 +1,7 @@
 package model
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"testing"
 )
@@ -73,7 +73,7 @@ func TestNotification_Validate(t *testing.T) {
 	}
 }
 
-func TestNotification_UnmarshalJSON_RejectsInvalidTypes(t *testing.T) {
+func TestNotification_UnmarshalJSONFrom_RejectsInvalidTypes(t *testing.T) {
 	tests := []struct {
 		name string
 		json string

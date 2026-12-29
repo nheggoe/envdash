@@ -2,7 +2,7 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"errors"

@@ -2,7 +2,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"fmt"
@@ -54,7 +54,7 @@ func TestDashboardHandler_GetDashboard_ErrorMapping(t *testing.T) {
 			var apiErr struct {
 				Status int `json:"status"`
 			}
-			require.NoError(t, json.NewDecoder(rec.Body).Decode(&apiErr))
+			require.NoError(t, json.UnmarshalRead(rec.Body, &apiErr))
 			assert.Equal(t, tt.wantStatus, apiErr.Status)
 		})
 	}

@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"envdash/internal/model"
 	"envdash/internal/repo"
 	"envdash/internal/util"
@@ -97,7 +97,7 @@ func TestNotificationService_Notify(t *testing.T) {
 		var got webhookPayload
 		done := make(chan struct{})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			if err := json.UnmarshalRead(r.Body, &got); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			close(done)
@@ -136,7 +136,7 @@ func TestNotificationService_Notify(t *testing.T) {
 		var got webhookPayload
 		done := make(chan struct{})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			if err := json.UnmarshalRead(r.Body, &got); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			close(done)
@@ -215,7 +215,7 @@ func TestNotificationService_Notify(t *testing.T) {
 
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var p webhookPayload
-			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			if err := json.UnmarshalRead(r.Body, &p); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			mu.Lock()
@@ -402,7 +402,7 @@ func TestNotificationService_CheckThresholds(t *testing.T) {
 		defer r.Body.Close()
 
 		var payload webhookPayload
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if err := json.UnmarshalRead(r.Body, &payload); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		events <- payload

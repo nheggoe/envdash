@@ -1,8 +1,30 @@
 [tools]
 go = "1.27"
 
+[tasks.prod]
+env = { LOG_FORMAT = "json" }
+description = "start the project locally"
+depends = ["build"]
+depends_post = ["cleanup"]
+run = "./bin/server"
+
+[tasks.dev]
+tools = { air = "latest" }
+env = { LOG_LEVEL = "DEBUG" }
+description = "starts the dev server (with hot reloading on file change)"
+depends_post = ["cleanup"]
+run = "air"
+
 
 # ================ misc ================
+
+[tasks.fix]
+description = "go fix"
+run = 'go fix ./...'
+
+[tasks.vet]
+description = "go vet"
+run = 'go vet ./...'
 
 [tasks.build]
 description = "builds the project binary"
@@ -21,6 +43,9 @@ fi
 
 
 # ================ testing ================
+
+[tasks.coverage]
+run = 'go test -cover ./...'
 
 [tasks."test"]
 env = { _.file = ".env" }
@@ -72,39 +97,3 @@ if [ -n "${usage_run:-}" ]; then FLAGS="$FLAGS -run $usage_run"; fi
 
 go test -tags integration -count=1 $FLAGS ./...
 '''
-
-
-# ================ run ================
-
-[tasks.prod]
-env = { LOG_FORMAT = "json" }
-description = "start the project locally"
-depends = ["build"]
-depends_post = ["cleanup"]
-run = "./bin/server"
-
-[tasks.dev]
-tools = { air = "latest" }
-env = { LOG_LEVEL = "DEBUG" }
-description = "starts the dev server (with hot reloading on file change)"
-depends_post = ["cleanup"]
-run = "air"
-
-# ================ ci ================
-
-[tasks.ci]
-description = "runs the ci pipeline"
-depends = ["lint", "coverage"]
-
-
-[tasks.vet]
-description = "go vet"
-run = 'go vet ./...'
-
-[tasks.lint]
-tools = { golangci-lint = "latest" }
-description = "it helps catch bugs, bad patterns, and style issues"
-run = 'golangci-lint run'
-
-[tasks.coverage]
-run = 'go test -cover ./...'

@@ -1,8 +1,26 @@
 package model
 
 import (
+	"encoding/json/v2"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+func TestRegistrationPatchExplicitEmptyValues(t *testing.T) {
+	const input = `{"country":"","features":{"temperature":false,"targetCurrencies":[]}}`
+	var patch RegistrationPatch
+	require.NoError(t, json.Unmarshal([]byte(input), &patch))
+	require.Equal(t, map[string]any{
+		"country":                   "",
+		"features.temperature":      false,
+		"features.targetCurrencies": []string{},
+	}, patch.ToFields())
+
+	data, err := json.Marshal(patch)
+	require.NoError(t, err)
+	require.Equal(t, input, string(data))
+}
 
 func TestRegistrationPatch_ToFields(t *testing.T) {
 
