@@ -189,5 +189,8 @@ func TestIntegration_PublicAndProtectedRoutes(t *testing.T) {
 	app.apiKey = key
 	require.Equal(t, http.StatusOK, app.Request(t, http.MethodGet, "/registrations", "").Code)
 	require.Equal(t, http.StatusNoContent, app.Request(t, http.MethodDelete, "/auth/"+key, "").Code)
-	require.Equal(t, http.StatusForbidden, app.Request(t, http.MethodGet, "/registrations", "").Code)
+	revoked := app.Request(t, http.MethodGet, "/registrations", "")
+	require.Equal(t, http.StatusUnauthorized, revoked.Code)
+	require.Equal(t, `ApiKey realm="envdash"`, revoked.Header().Get("WWW-Authenticate"))
+	require.JSONEq(t, `{"status":401,"error":"Unauthorized","message":"invalid api key"}`, revoked.Body.String())
 }

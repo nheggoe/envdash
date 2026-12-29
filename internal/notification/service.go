@@ -56,6 +56,8 @@ func postToSubscriber(ctx context.Context, notification Notification, payload we
 		return
 	}
 
+	req.Header.Set("Content-Type", "application/json")
+
 	client := http.DefaultClient
 	resp, err := client.Do(req)
 	if err != nil {

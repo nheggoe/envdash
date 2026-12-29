@@ -95,8 +95,11 @@ func TestNotificationService_Notify(t *testing.T) {
 		var got webhookPayload
 		done := make(chan struct{})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if contentType := r.Header.Get("Content-Type"); contentType != "application/json" {
+				t.Errorf("expected application/json, got %q", contentType)
+			}
 			if err := json.UnmarshalRead(r.Body, &got); err != nil {
-				t.Fatalf("unexpected error: %v", err)
+				t.Errorf("unexpected error: %v", err)
 			}
 			close(done)
 		}))

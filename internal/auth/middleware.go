@@ -30,7 +30,7 @@ func Middleware(svc Authenticator, cfg config.RouterConfig, publicPaths ...strin
 
 			apiKey := r.Header.Get("X-API-Key")
 			if apiKey == "" {
-				httpx.WriteError(w, http.StatusUnauthorized)
+				writeUnauthorized(w)
 				return
 			}
 
@@ -39,7 +39,7 @@ func Middleware(svc Authenticator, cfg config.RouterConfig, publicPaths ...strin
 
 			if err := svc.Authenticate(ctx, apiKey); err != nil {
 				if errors.Is(err, ErrInvalidKey) {
-					httpx.WriteError(w, http.StatusForbidden, "invalid api key")
+					writeUnauthorized(w, "invalid api key")
 					return
 				}
 				slog.Error("authentication check failed", slog.Any("err", err))
@@ -50,6 +50,11 @@ func Middleware(svc Authenticator, cfg config.RouterConfig, publicPaths ...strin
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func writeUnauthorized(w http.ResponseWriter, message ...string) {
+	w.Header().Set("WWW-Authenticate", `ApiKey realm="envdash"`)
+	httpx.WriteError(w, http.StatusUnauthorized, message...)
 }
 
 func buildAllowedPaths(prefix string, paths []string) []string {

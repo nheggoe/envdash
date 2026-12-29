@@ -90,7 +90,7 @@ example is provided in [`.env.example`](.env.example). Variables marked with `*`
 
 ## API Endpoints
 
-All endpoints are prefixed with the `PREFIX` variable (default `/envdash/v1`). For the full interactive OpenAPI 3.1
+All endpoints are prefixed with the `PREFIX` variable (default `/envdash/v1`). For the full interactive OpenAPI
 specification, visit `/spec`.
 
 ### Status

@@ -10,7 +10,7 @@ run = "./bin/server"
 
 [tasks.dev]
 tools = { air = "latest" }
-env = { LOG_LEVEL = "DEBUG" }
+env = { LOG_LEVEL = "DEBUG", PREFIX = "" }
 description = "starts the dev server (with hot reloading on file change)"
 depends_post = ["cleanup"]
 run = "air"

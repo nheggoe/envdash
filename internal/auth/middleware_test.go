@@ -30,7 +30,7 @@ func TestMiddleware(t *testing.T) {
 	}{
 		{"public", "/api/status/", "", http.StatusNoContent, 0},
 		{"missing key", "/api/registrations/", "", http.StatusUnauthorized, 0},
-		{"invalid key", "/api/registrations/", "invalid", http.StatusForbidden, 1},
+		{"invalid key", "/api/registrations/", "invalid", http.StatusUnauthorized, 1},
 		{"valid key", "/api/registrations/", "valid", http.StatusNoContent, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,6 +47,11 @@ func TestMiddleware(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			require.Equal(t, tc.status, rec.Code)
 			require.Equal(t, tc.calls, authenticator.calls)
+			if tc.status == http.StatusUnauthorized {
+				require.Equal(t, `ApiKey realm="envdash"`, rec.Header().Get("WWW-Authenticate"))
+			} else {
+				require.Empty(t, rec.Header().Get("WWW-Authenticate"))
+			}
 		})
 	}
 }

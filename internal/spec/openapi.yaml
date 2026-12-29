@@ -1,6 +1,7 @@
-openapi: 3.1.2
+openapi: 3.2.1
 info:
   title: Air Quality & Environment Dashboard API
+  summary: Configure country dashboards and subscribe to changes in environmental data.
   description: >
     REST API for configurable dashboards with environmental data.
     Aggregates data from multiple external APIs including weather,
@@ -9,16 +10,30 @@ info:
 
 servers:
   - url: http://localhost:8080
+    name: envdash
 
 security:
-  - apiKey: [ ]
+  - apiKey: []
+
+tags:
+  - name: Authentication
+    description: Create and revoke API keys.
+  - name: Diagnostics
+    description: Check uptime and the health of upstream services.
+  - name: Registrations
+    description: Choose a country and the features to include in a dashboard.
+  - name: Dashboards
+    description: Retrieve measurements and country data for a registration.
+  - name: Notifications
+    description: Manage webhook subscriptions and inspect the events sent to subscribers.
 
 paths:
   /auth:
     post:
+      operationId: createApiKey
       tags: [ Authentication ]
       summary: Create API key
-      security: [ ]
+      security: []
       requestBody:
         required: true
         content:
@@ -29,11 +44,13 @@ paths:
               properties:
                 name:
                   type: string
-                  example: yourname
+                  minLength: 1
+                  examples: [ yourname ]
                 email:
                   type: string
+                  minLength: 1
                   format: email
-                  example: you@example.com
+                  examples: [ you@example.com ]
       responses:
         "201":
           description: API key created
@@ -41,29 +58,36 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [ key, createdAt ]
                 properties:
                   key:
                     type: string
-                    example: "sk-envdash-38fe3aa9ee4960d484d37c6604b7c9aa"
+                    examples: [ "sk-envdash-38fe3aa9ee4960d484d37c6604b7c9aa" ]
                   createdAt:
-                    type: string
-                    example: "20260403 13:18"
+                    $ref: "#/components/schemas/Timestamp"
         "400":
           description: Invalid request
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/APIError"
-              example:
-                status: 400
-                error: Bad Request
-                message: "name cannot be empty"
+              examples:
+                invalidRequest:
+                  value:
+                    status: 400
+                    error: Bad Request
+                    message: "invalid auth entry: name cannot be empty"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /auth/{apiKey}:
     delete:
+      operationId: revokeApiKey
       tags: [ Authentication ]
       summary: Revoke API key
-      security: [ ]
+      security: []
       parameters:
         - name: apiKey
           in: path
@@ -75,12 +99,16 @@ paths:
           description: API key revoked
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /status:
     get:
-      security: [ ]
+      security: []
+      operationId: getServiceHealth
       tags: [ Diagnostics ]
       summary: Service health and uptime
+      description: Check each dependency in the response body, even when the endpoint returns 200 OK.
       responses:
         "200":
           description: Health status of all dependencies
@@ -91,6 +119,7 @@ paths:
 
   /registrations:
     get:
+      operationId: listRegistrations
       tags: [ Registrations ]
       summary: List all registrations
       responses:
@@ -102,26 +131,39 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Registration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     head:
+      operationId: headRegistrations
       tags: [ Registrations ]
-      summary: Check registrations exist
+      summary: Check access to the registrations collection
+      description: Returns the status and headers of a collection request without a response body.
+      externalDocs:
+        description: HEAD on MDN
+        url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods/HEAD
       responses:
         "200":
-          description: Registrations exist
+          description: The collection is readable, even when empty
+        "401":
+          description: Missing, invalid, or revoked API key
+          headers:
+            WWW-Authenticate:
+              $ref: "#/components/headers/ApiKeyChallenge"
+        "500":
+          description: Internal server error
 
     post:
+      operationId: createRegistration
       tags: [ Registrations ]
       summary: Create a new registration
       description: >
-        Either `country` or `isoCode` (or both) must be provided.
-        The missing counterpart is resolved automatically.
+        Provide a country name, its ISO code, or both. envdash fills in
+        the missing value. If you send both, they must match.
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegistrationCreate"
+        $ref: "#/components/requestBodies/Registration"
       responses:
         "201":
           description: Registration created
@@ -129,56 +171,48 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [ id, lastChange ]
                 properties:
                   id:
-                    type: string
-                    example: d7Ws1YF8p2g2kJIIrlmB
+                    $ref: "#/components/schemas/ResourceId"
                   lastChange:
-                    type: string
-                    example: "20260403 19:42"
+                    $ref: "#/components/schemas/Timestamp"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     delete:
+      operationId: deleteRegistrations
       tags: [ Registrations ]
       summary: Batch delete registrations
       description: >
         Deletes multiple registrations atomically.
-        If any ID is not found, none are deleted.
+        If any ID is not found, none are deleted. Batch deletion sends no DELETE events.
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/BatchDeleteRequest"
+        $ref: "#/components/requestBodies/BatchDelete"
       responses:
         "204":
           description: Registrations deleted
         "400":
-          description: >
-            Invalid request. Returns `ids must not be empty` when the
-            array is missing or empty, or `ids must not contain empty
-            values` when any element is blank.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-              example:
-                status: 400
-                error: Bad Request
-                message: "ids must not be empty"
+          $ref: "#/components/responses/InvalidBatchDelete"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /registrations/{registrationId}:
     parameters:
-      - name: registrationId
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: "#/components/parameters/RegistrationId"
 
     get:
+      operationId: getRegistration
       tags: [ Registrations ]
       summary: Get registration by ID
       responses:
@@ -188,21 +222,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Registration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     put:
+      operationId: replaceRegistration
       tags: [ Registrations ]
       summary: Replace registration
       description: >
-        Replaces all fields of an existing registration.
+        Provide a country name, its ISO code, or both. If you send both,
+        they must match. Replacement disables any omitted features.
         The request body must not include `id` or `lastChange`.
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegistrationCreate"
+        $ref: "#/components/requestBodies/Registration"
       responses:
         "200":
           description: Registration replaced
@@ -212,25 +248,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/APIError"
-              example:
-                status: 400
-                error: Bad Request
-                message: "id and lastChange must not be included in the request body"
+              examples:
+                invalidRequest:
+                  value:
+                    status: 400
+                    error: Bad Request
+                    message: "id and lastChange must not be included in the request body"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     patch:
+      operationId: updateRegistration
       tags: [ Registrations ]
-      summary: Partial update registration
+      summary: Update registration
       description: >
-        Updates only the provided fields. Feature fields are merged
-        individually (not replaced as a whole).
+        Update individual feature settings while keeping all other settings.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/RegistrationPatch"
+            examples:
+              disableTemperature:
+                summary: Disable temperature without changing other features
+                value:
+                  features:
+                    temperature: false
+              clearCurrencies:
+                summary: Remove all target currencies
+                value:
+                  features:
+                    targetCurrencies: []
       responses:
         "200":
           description: Registration updated
@@ -240,35 +295,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/APIError"
-              example:
-                status: 400
-                error: Bad Request
-                message: "no fields to update"
+              examples:
+                invalidRequest:
+                  value:
+                    status: 400
+                    error: Bad Request
+                    message: "no fields to update"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     delete:
+      operationId: deleteRegistration
       tags: [ Registrations ]
       summary: Delete registration
+      description: Sends a DELETE event to matching subscribers.
       responses:
         "204":
           description: Registration deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /dashboards/{registrationId}:
     get:
+      operationId: getDashboard
       tags: [ Dashboards ]
       summary: Get live dashboard
       description: >
         Retrieves a live dashboard for a registration, aggregating
-        data from all enabled features.
+        data for enabled features. Weather or currency outages can leave
+        individual features out of a successful response. Each successful
+        retrieval triggers INVOKE notifications and evaluates thresholds.
       parameters:
-        - name: registrationId
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/RegistrationId"
       responses:
         "200":
           description: Dashboard data
@@ -276,11 +344,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Dashboard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /notifications:
     get:
+      operationId: listNotifications
       tags: [ Notifications ]
       summary: List all webhooks
       responses:
@@ -292,8 +365,13 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Notification"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     post:
+      operationId: createNotification
       tags: [ Notifications ]
       summary: Register a webhook
       requestBody:
@@ -302,6 +380,22 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/NotificationCreate"
+            examples:
+              registration:
+                summary: New registrations in Norway
+                value:
+                  url: https://example.com/webhook
+                  event: REGISTER
+                  country: "NO"
+              threshold:
+                summary: Every dashboard retrieval reporting at least 30 °C
+                value:
+                  url: https://example.com/webhook
+                  event: THRESHOLD
+                  threshold:
+                    field: temperature
+                    operator: ">="
+                    value: 30
       responses:
         "201":
           description: Webhook registered
@@ -309,61 +403,56 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [ id ]
                 properties:
                   id:
-                    type: string
-                    example: abc123
+                    $ref: "#/components/schemas/ResourceId"
         "400":
           description: Invalid request
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/APIError"
-              example:
-                status: 400
-                error: Bad Request
-                message: "missing URL"
+              examples:
+                invalidRequest:
+                  value:
+                    status: 400
+                    error: Bad Request
+                    message: "missing URL"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     delete:
+      operationId: deleteNotifications
       tags: [ Notifications ]
       summary: Batch delete webhooks
       description: >
         Deletes multiple webhooks atomically.
         If any ID is not found, none are deleted.
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/BatchDeleteRequest"
+        $ref: "#/components/requestBodies/BatchDelete"
       responses:
         "204":
           description: Webhooks deleted
         "400":
-          description: >
-            Invalid request. Returns `ids must not be empty` when the
-            array is missing or empty, or `ids must not contain empty
-            values` when any element is blank.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/APIError"
-              example:
-                status: 400
-                error: Bad Request
-                message: "ids must not be empty"
+          $ref: "#/components/responses/InvalidBatchDelete"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /notifications/{notificationId}:
     parameters:
-      - name: notificationId
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: "#/components/parameters/NotificationId"
 
     get:
+      operationId: getNotification
       tags: [ Notifications ]
       summary: Get webhook by ID
       responses:
@@ -373,87 +462,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Notification"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
     delete:
+      operationId: deleteNotification
       tags: [ Notifications ]
       summary: Delete webhook
       responses:
         "204":
           description: Webhook deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 webhooks:
   eventNotification:
     post:
+      operationId: receiveEventNotification
       tags: [ Notifications ]
       summary: Event notification
       description: >
-        Sent to the registered webhook URL when a `REGISTER`, `CHANGE`,
-        `DELETE`, or `INVOKE` event fires for a matching country.
+        Sent to matching subscribers on registration creation (REGISTER),
+        replacement or update (CHANGE), single deletion (DELETE), or
+        dashboard retrieval (INVOKE).
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                id:
-                  type: string
-                  description: Notification subscription ID
-                  example: abc123
-                country:
-                  type: string
-                  description: ISO 3166-1 alpha-2 code of the triggering country
-                  example: "NO"
-                event:
-                  type: string
-                  enum: [ REGISTER, CHANGE, DELETE, INVOKE ]
-                time:
-                  type: string
-                  description: Timestamp of the event
-                  example: "20260403 19:42"
+              $ref: "#/components/schemas/EventNotification"
       responses:
-        "200":
+        "2XX":
           description: Subscriber acknowledged the event
 
   thresholdNotification:
     post:
+      operationId: receiveThresholdNotification
       tags: [ Notifications ]
       summary: Threshold notification
       description: >
-        Sent to the registered webhook URL when a `THRESHOLD` event
-        fires for a matching country, indicating a dashboard value
-        crossed a configured threshold.
+        Every dashboard retrieval that reports a matching measurement can
+        trigger a notification, even if the previous reading also matched.
+        Only fields present in the dashboard are evaluated. This includes
+        the -1 sentinel for unavailable air quality readings.
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                id:
-                  type: string
-                  description: Notification subscription ID
-                  example: abc123
-                country:
-                  type: string
-                  description: ISO 3166-1 alpha-2 code of the triggering country
-                  example: "NO"
-                event:
-                  type: string
-                  enum: [ THRESHOLD ]
-                time:
-                  type: string
-                  description: Timestamp of the event
-                  example: "20260403 19:42"
-                details:
-                  $ref: "#/components/schemas/WebhookThresholdDetails"
+              $ref: "#/components/schemas/ThresholdNotification"
       responses:
-        "200":
-          description: Subscriber acknowledged the event
+        "2XX":
+          description: Subscriber acknowledged the notification
 
 components:
   securitySchemes:
@@ -461,6 +531,62 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
+      description: Create a key with POST /auth and send it in this header.
+
+  headers:
+    ApiKeyChallenge:
+      description: Supply a valid API key in the X-API-Key request header.
+      required: true
+      schema:
+        type: string
+        const: 'ApiKey realm="envdash"'
+
+  parameters:
+    RegistrationId:
+      name: registrationId
+      in: path
+      required: true
+      description: Registration ID returned by POST /registrations
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      description: Subscription ID returned by POST /notifications
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+
+  requestBodies:
+    Registration:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/RegistrationCreate"
+          examples:
+            byCode:
+              summary: Enable weather and air quality by country code
+              value:
+                isoCode: "NO"
+                features:
+                  temperature: true
+                  airQuality: true
+            byName:
+              summary: Request exchange rates by country name
+              value:
+                country: Norway
+                features:
+                  targetCurrencies: [ EUR, USD ]
+    BatchDelete:
+      description: >
+        These batch endpoints require a JSON body. Some clients and proxies
+        do not support [DELETE requests with bodies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods/DELETE).
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BatchDeleteRequest"
 
   responses:
     BadRequest:
@@ -469,67 +595,170 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/APIError"
+          examples:
+            badRequest:
+              value:
+                status: 400
+                error: Bad Request
+                message: country or isoCode is required
+    InvalidBatchDelete:
+      description: >
+        Bad Request. Send a JSON body with a nonempty array of nonempty IDs.
+        Batch deletion also returns 400 for a missing or unsupported Content-Type.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          examples:
+            invalidBatchDelete:
+              value:
+                status: 400
+                error: Bad Request
+                message: ids must not be empty
+    Unauthorized:
+      description: The X-API-Key header is missing, empty, or contains an invalid or revoked key.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/ApiKeyChallenge"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          examples:
+            missingKey:
+              value:
+                status: 401
+                error: Unauthorized
+            invalidOrRevokedKey:
+              value:
+                status: 401
+                error: Unauthorized
+                message: invalid api key
     NotFound:
       description: Resource not found
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/APIError"
-          example:
-            status: 404
-            error: Not Found
+          examples:
+            notFound:
+              value:
+                status: 404
+                error: Not Found
+    UnsupportedMediaType:
+      description: >
+        Unsupported Media Type. Set the [Content-Type](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Type)
+        request header to `application/json`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          examples:
+            unsupportedMediaType:
+              value:
+                status: 415
+                error: Unsupported Media Type
+                message: Content-Type must be application/json
+    InternalServerError:
+      description: The service could not complete the request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          examples:
+            internalServerError:
+              value:
+                status: 500
+                error: Internal Server Error
+
   schemas:
+    ResourceId:
+      type: string
+      minLength: 1
+      examples: [ d7Ws1YF8p2g2kJIIrlmB ]
+
+    Timestamp:
+      type: string
+      description: Server local time in `YYYYMMDD HH:mm` format, without a time zone.
+      pattern: '^[0-9]{8} ([01][0-9]|2[0-3]):[0-5][0-9]$'
+      examples: [ "20260403 19:42" ]
+
+    CountryCode:
+      type: string
+      description: ISO 3166-1 alpha-2 country code
+      pattern: '^[A-Za-z]{2}$'
+      examples: [ "NO" ]
+
+    CountryName:
+      type: string
+      minLength: 1
+      examples: [ Norway ]
+
     APIError:
       type: object
+      required: [ status, error ]
       properties:
         status:
           type: integer
-          example: 400
+          examples: [ 400 ]
         error:
           type: string
-          example: Bad Request
+          examples: [ Bad Request ]
         message:
           type: string
-          example: "country or isoCode is required"
+          examples: [ "country or isoCode is required" ]
 
     ServiceHealth:
       type: object
+      required:
+        - countries_api
+        - meteo_api
+        - openaq_api
+        - nominatim_api
+        - currency_api
+        - notification_db
+        - webhooks
+        - version
+        - uptime
       properties:
         countries_api:
           type: integer
           description: HTTP status from REST Countries API
-          example: 200
+          examples: [ 200 ]
         meteo_api:
           type: integer
           description: HTTP status from Open-Meteo API
-          example: 200
+          examples: [ 200 ]
         openaq_api:
           type: integer
           description: HTTP status from OpenAQ API
-          example: 200
+          examples: [ 200 ]
         nominatim_api:
           type: integer
           description: HTTP status from Nominatim API
-          example: 200
+          examples: [ 200 ]
         currency_api:
           type: integer
           description: HTTP status from Currency API
-          example: 200
+          examples: [ 200 ]
         notification_db:
           type: integer
           description: HTTP status for Firestore notification check
-          example: 200
+          examples: [ 200 ]
         webhooks:
           type: integer
-          description: Number of registered webhooks
-          example: 3
+          minimum: 0
+          description: Number of registered webhooks, or zero if counting failed
+          examples: [ 3 ]
         version:
           type: string
-          example: v1
+          examples: [ v1 ]
         uptime:
           type: integer
+          format: int64
+          minimum: 0
           description: Seconds since service start
-          example: 3600
+          examples: [ 3600 ]
 
     Features:
       type: object
@@ -552,87 +781,76 @@ components:
           type: array
           items:
             type: string
-          example: [ "EUR", "USD", "SEK" ]
+          examples: [ [ EUR, USD, SEK ] ]
 
     Registration:
       type: object
+      required: [ id, country, isoCode, lastChange ]
       properties:
         id:
-          type: string
-          example: d7Ws1YF8p2g2kJIIrlmB
+          $ref: "#/components/schemas/ResourceId"
         country:
-          type: string
-          example: Norway
+          $ref: "#/components/schemas/CountryName"
         isoCode:
-          type: string
-          example: "NO"
+          $ref: "#/components/schemas/CountryCode"
         features:
           $ref: "#/components/schemas/Features"
+          required:
+            - temperature
+            - precipitation
+            - airQuality
+            - capital
+            - coordinates
+            - population
+            - area
+            - targetCurrencies
         lastChange:
-          type: string
-          example: "20260403 19:42"
+          $ref: "#/components/schemas/Timestamp"
 
     RegistrationCreate:
       type: object
-      description: >
-        Either `country` or `isoCode` (or both) must be provided.
+      anyOf:
+        - required: [ country ]
+        - required: [ isoCode ]
+      additionalProperties: false
       properties:
         country:
-          type: string
-          example: Norway
+          $ref: "#/components/schemas/CountryName"
         isoCode:
-          type: string
-          example: "NO"
+          $ref: "#/components/schemas/CountryCode"
         features:
           $ref: "#/components/schemas/Features"
 
     RegistrationPatch:
       type: object
       description: >
-        All fields are optional. Feature fields are merged individually.
+        Send at least one change. Omitted settings keep their current values.
+        Changing either country field updates the corresponding name or code.
+      minProperties: 1
+      additionalProperties: false
       properties:
         country:
-          type: string
+          $ref: "#/components/schemas/CountryName"
         isoCode:
-          type: string
+          $ref: "#/components/schemas/CountryCode"
         features:
-          type: object
-          description: Only provided fields are updated
-          properties:
-            temperature:
-              type: boolean
-            precipitation:
-              type: boolean
-            airQuality:
-              type: boolean
-            capital:
-              type: boolean
-            coordinates:
-              type: boolean
-            population:
-              type: boolean
-            area:
-              type: boolean
-            targetCurrencies:
-              type: array
-              items:
-                type: string
+          $ref: "#/components/schemas/Features"
+          minProperties: 1
+          unevaluatedProperties: false
 
     Dashboard:
       type: object
+      required: [ country, isoCode, features, lastRetrieval ]
       description: Only features enabled in the registration are included.
       properties:
         country:
-          type: string
-          example: Norway
+          $ref: "#/components/schemas/CountryName"
         isoCode:
-          type: string
-          example: "NO"
+          $ref: "#/components/schemas/CountryCode"
         features:
           $ref: "#/components/schemas/DashboardFeatures"
         lastRetrieval:
-          type: string
-          example: "20260403 19:43"
+          $ref: "#/components/schemas/Timestamp"
 
     DashboardFeatures:
       type: object
@@ -641,93 +859,92 @@ components:
         temperature:
           type: number
           format: double
-          description: Current temperature in Celsius
-          example: -1.7
+          description: Mean forecast temperature in degrees Celsius
+          examples: [ -1.7 ]
         precipitation:
           type: number
           format: double
-          description: Precipitation in mm
-          example: 0.091
+          description: Mean forecast precipitation in mm
+          examples: [ 0.1 ]
         airQuality:
           $ref: "#/components/schemas/AirQuality"
         capital:
           type: string
           description: Capital city name
-          example: Oslo
+          examples: [ Oslo ]
         coordinates:
           $ref: "#/components/schemas/Coordinates"
         population:
           type: integer
-          example: 5379475
+          examples: [ 5379475 ]
         area:
           type: number
           format: double
           description: Area in km²
-          example: 323802
+          examples: [ 323802 ]
         targetCurrencies:
           type: object
           description: Exchange rates from the country's currency
           additionalProperties:
             type: number
             format: double
-          example:
-            EUR: 0.089
-            USD: 0.103
-            SEK: 0.970
+          examples:
+            - EUR: 0.089
+              USD: 0.103
+              SEK: 0.970
 
     AirQuality:
       type: object
+      required: [ pm25, pm10, level ]
       description: >
         Aggregated air quality from OpenAQ monitoring stations within
         25 km of the country's capital (geocoded via Nominatim).
-        Returns -1 values and "unknown" level when no stations are found.
+        If geocoding fails, the search uses the country centroid. When
+        OpenAQ fails or no usable readings exist, both measurements are
+        -1 and the level is "unknown".
       properties:
         pm25:
           type: number
           format: double
           description: Mean PM2.5 across nearby stations (µg/m³)
-          example: 3.2
+          examples: [ 3.2 ]
         pm10:
           type: number
           format: double
           description: Mean PM10 across nearby stations (µg/m³)
-          example: 8.1
+          examples: [ 8.1 ]
         level:
           type: string
-          description: EPA AQI category based on PM2.5
+          description: Air quality category based on PM2.5
           enum: [ Good, Moderate, Unhealthy for Sensitive Groups, Unhealthy, Very Unhealthy, Hazardous, unknown ]
-          example: Good
+          examples: [ Good ]
 
     Coordinates:
       type: object
+      required: [ latitude, longitude ]
       properties:
         latitude:
           type: number
           format: double
-          example: 62
+          examples: [ 62 ]
         longitude:
           type: number
           format: double
-          example: 10
+          examples: [ 10 ]
 
     Notification:
-      type: object
-      properties:
-        id:
-          type: string
-          example: abc123
-        url:
-          type: string
-          format: uri
-          example: https://example.com/webhook
-        country:
-          type: string
-          description: ISO 3166-1 alpha-2 code filter (empty matches all)
-          example: "NO"
-        event:
-          $ref: "#/components/schemas/Event"
-        threshold:
-          $ref: "#/components/schemas/Threshold"
+      examples:
+        - id: d7Ws1YF8p2g2kJIIrlmB
+          url: https://example.com/webhook
+          country: "NO"
+          event: REGISTER
+      allOf:
+        - $ref: "#/components/schemas/NotificationCreate"
+        - type: object
+          required: [ id ]
+          properties:
+            id:
+              $ref: "#/components/schemas/ResourceId"
 
     NotificationCreate:
       type: object
@@ -736,55 +953,120 @@ components:
         url:
           type: string
           format: uri
-          example: https://example.com/webhook
+          description: Absolute URL that receives webhook POST requests
+          examples: [ https://example.com/webhook ]
         country:
-          type: string
-          description: ISO 3166-1 alpha-2 code filter (omit to match all)
-          example: "NO"
+          description: Omit the filter or send an empty string to match all countries.
+          anyOf:
+            - $ref: "#/components/schemas/CountryCode"
+            - const: ""
         event:
           $ref: "#/components/schemas/Event"
         threshold:
-          description: Required when `event` is `THRESHOLD`. All fields (`field`, `operator`, `value`) must be provided.
           $ref: "#/components/schemas/Threshold"
+          description: Required for THRESHOLD subscriptions.
+      if:
+        properties:
+          event:
+            const: THRESHOLD
+      then:
+        required: [ threshold ]
 
     Event:
       type: string
       enum: [ REGISTER, CHANGE, DELETE, INVOKE, THRESHOLD ]
 
+    ThresholdField:
+      type: string
+      enum: [ pm25, pm10, temperature, precipitation ]
+      examples: [ temperature ]
+
+    ThresholdOperator:
+      type: string
+      enum: [ ">", ">=", "<", "<=" ]
+      examples: [ ">=" ]
+
     Threshold:
       type: object
-      description: Required when event is `THRESHOLD`.
       required: [ field, operator, value ]
       properties:
         field:
-          type: string
-          enum: [ pm25, pm10, temperature, precipitation ]
+          $ref: "#/components/schemas/ThresholdField"
         operator:
-          type: string
-          enum: [ ">", ">=", "<", "<=" ]
+          $ref: "#/components/schemas/ThresholdOperator"
         value:
           type: number
           format: double
+          examples: [ 30.0 ]
+
+    WebhookPayload:
+      type: object
+      required: [ id, country, event, time ]
+      properties:
+        id:
+          $ref: "#/components/schemas/ResourceId"
+          description: Notification subscription ID
+        country:
+          $ref: "#/components/schemas/CountryCode"
+        event:
+          $ref: "#/components/schemas/Event"
+        time:
+          $ref: "#/components/schemas/Timestamp"
+
+    EventNotification:
+      examples:
+        - id: d7Ws1YF8p2g2kJIIrlmB
+          country: "NO"
+          event: REGISTER
+          time: "20260403 19:42"
+      allOf:
+        - $ref: "#/components/schemas/WebhookPayload"
+        - type: object
+          properties:
+            event:
+              type: string
+              enum: [ REGISTER, CHANGE, DELETE, INVOKE ]
+
+    ThresholdNotification:
+      examples:
+        - id: hJq8Kn4Rc7Bw5AfTy2Ds
+          country: "NO"
+          event: THRESHOLD
+          time: "20260403 19:43"
+          details:
+            field: temperature
+            operator: ">="
+            threshold: 30
+            measuredValue: 32.5
+      allOf:
+        - $ref: "#/components/schemas/WebhookPayload"
+        - type: object
+          required: [ details ]
+          properties:
+            event:
+              type: string
+              const: THRESHOLD
+            details:
+              $ref: "#/components/schemas/WebhookThresholdDetails"
 
     WebhookThresholdDetails:
       type: object
+      required: [ field, operator, threshold, measuredValue ]
       properties:
         field:
-          type: string
-          enum: [ pm25, pm10, temperature, precipitation ]
+          $ref: "#/components/schemas/ThresholdField"
         operator:
-          type: string
-          enum: [ ">", ">=", "<", "<=" ]
+          $ref: "#/components/schemas/ThresholdOperator"
         threshold:
           type: number
           format: double
           description: Configured threshold value
-          example: 30.0
+          examples: [ 30.0 ]
         measuredValue:
           type: number
           format: double
-          description: Actual measured value that triggered the threshold
-          example: 32.5
+          description: Measurement that matched the condition
+          examples: [ 32.5 ]
 
     BatchDeleteRequest:
       type: object
@@ -792,6 +1074,7 @@ components:
       properties:
         ids:
           type: array
+          minItems: 1
           items:
-            type: string
-          example: [ "id-1", "id-2" ]
+            $ref: "#/components/schemas/ResourceId"
+          examples: [ [ "id-1", "id-2" ] ]
