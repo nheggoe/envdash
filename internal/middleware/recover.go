@@ -1,17 +1,18 @@
 package middleware
 
 import (
-	"envdash/internal/response"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+
+	"envdash/internal/httpx"
 )
 
 func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if err := recover(); err != nil {
-				response.WriteError(w, http.StatusInternalServerError)
+				httpx.WriteError(w, http.StatusInternalServerError)
 				slog.Error("recovered from panic",
 					slog.String("method", r.Method),
 					slog.String("path", logPath(r.URL.Path)),

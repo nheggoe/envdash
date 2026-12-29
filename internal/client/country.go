@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json/v2"
-	"envdash/internal/model"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,9 +12,25 @@ import (
 
 var ErrCountryNotFound = errors.New("country not found")
 
+type Country struct {
+	Name struct {
+		Common string `json:"common"`
+	} `json:"name"`
+	CCA2       string    `json:"cca2"`
+	LatLng     []float64 `json:"latlng"`
+	Capital    []string  `json:"capital"`
+	Population int       `json:"population"`
+	Area       float64   `json:"area"`
+
+	Currencies map[string]struct {
+		Name   string `json:"name"`
+		Symbol string `json:"symbol"`
+	} `json:"currencies"`
+}
+
 type CountryClient interface {
-	GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error)
-	GetByName(ctx context.Context, name string) (model.Country, error)
+	GetByCodes(ctx context.Context, codes ...string) ([]Country, error)
+	GetByName(ctx context.Context, name string) (Country, error)
 }
 
 type CountryClientImpl struct {
@@ -26,33 +41,33 @@ func NewCountriesClient(baseURL string) *CountryClientImpl {
 	return &CountryClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
 }
 
-func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (model.Country, error) {
+func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (Country, error) {
 	path := fmt.Sprintf("/v3.1/name/%s", name)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return model.Country{}, &APIError{Service: "country", Err: err}
+		return Country{}, &APIError{Service: "country", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
 		if res.StatusCode == http.StatusNotFound {
-			return model.Country{}, &APIError{Service: "country", StatusCode: res.StatusCode, Err: fmt.Errorf("%w: %q", ErrCountryNotFound, name)}
+			return Country{}, &APIError{Service: "country", StatusCode: res.StatusCode, Err: fmt.Errorf("%w: %q", ErrCountryNotFound, name)}
 		}
-		return model.Country{}, newHTTPStatusError("country", res)
+		return Country{}, newHTTPStatusError("country", res)
 	}
 
-	var countries []model.Country
+	var countries []Country
 	if err := json.UnmarshalRead(res.Body, &countries); err != nil {
-		return model.Country{}, &APIError{Service: "country", Err: err}
+		return Country{}, &APIError{Service: "country", Err: err}
 	}
 	if len(countries) == 0 {
-		return model.Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, name)}
+		return Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, name)}
 	}
 	return countries[0], nil
 }
 
-func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
+func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]Country, error) {
 	path := fmt.Sprintf("/v3.1/alpha?codes=%s", strings.Join(codes, ","))
 	slog.Debug("generated path", slog.String("path", path))
 
@@ -69,7 +84,7 @@ func (c *CountryClientImpl) GetByCodes(ctx context.Context, codes ...string) ([]
 		return nil, newHTTPStatusError("country", res)
 	}
 
-	var countries []model.Country
+	var countries []Country
 	if err := json.UnmarshalRead(res.Body, &countries); err != nil {
 		return nil, &APIError{Service: "country", Err: err}
 	}

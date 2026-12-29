@@ -1,8 +1,9 @@
 package middleware
 
 import (
-	"envdash/internal/response"
 	"net/http"
+
+	"envdash/internal/httpx"
 )
 
 // JSONNotFound overrides the default go plaintext http.Server 404 not found with JSON structure
@@ -11,7 +12,7 @@ func JSONNotFound(next http.Handler) http.Handler {
 		nfw := &notFoundWriter{ResponseWriter: w}
 		next.ServeHTTP(nfw, r)
 		if nfw.intercepted {
-			response.WriteError(w, http.StatusNotFound)
+			httpx.WriteError(w, http.StatusNotFound)
 		}
 	})
 }

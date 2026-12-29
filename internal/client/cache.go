@@ -3,8 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json/v2"
-	"envdash/internal/model"
-	"envdash/internal/repo"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"envdash/internal/cache"
 
 	"golang.org/x/sync/singleflight"
 )
@@ -36,50 +36,50 @@ var errUnexpectedCacheType = errors.New("unexpected cached value type")
 
 type CachedCountryClient struct {
 	next  CountryClient
-	cache repo.CacheRepo
+	cache cache.Repository
 	group singleflight.Group
 }
 
-func NewCachedCountryClient(next CountryClient, cache repo.CacheRepo) *CachedCountryClient {
+func NewCachedCountryClient(next CountryClient, cache cache.Repository) *CachedCountryClient {
 	return &CachedCountryClient{next: next, cache: cache}
 }
 
-func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (model.Country, error) {
+func (c *CachedCountryClient) GetByCode(ctx context.Context, code string) (Country, error) {
 	key := "country:code:" + strings.ToUpper(strings.TrimSpace(code))
 
-	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (model.Country, error) {
+	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (Country, error) {
 		countries, err := c.next.GetByCodes(ctx, code)
 		if err != nil {
-			return model.Country{}, err
+			return Country{}, err
 		}
 		if len(countries) == 0 {
-			return model.Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, code)}
+			return Country{}, &APIError{Service: "country", Err: fmt.Errorf("%w: %q", ErrCountryNotFound, code)}
 		}
 		return countries[0], nil
 	})
 }
 
-func (c *CachedCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
+func (c *CachedCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]Country, error) {
 	if len(codes) == 1 {
 		country, err := c.GetByCode(ctx, codes[0])
 		if err != nil {
 			return nil, err
 		}
-		return []model.Country{country}, nil
+		return []Country{country}, nil
 	}
 
 	normalized := normalizeKeys(codes...)
 	key := "country:codes:" + strings.Join(normalized, ",")
 
-	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) ([]model.Country, error) {
+	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) ([]Country, error) {
 		return c.next.GetByCodes(ctx, normalized...)
 	})
 }
 
-func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
+func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (Country, error) {
 	key := "country:name:" + url.QueryEscape(strings.ToLower(strings.TrimSpace(name)))
 
-	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (model.Country, error) {
+	return doCachedJSON(ctx, c.cache, &c.group, key, countryCacheTTL, func(ctx context.Context) (Country, error) {
 		return c.next.GetByName(ctx, name)
 	})
 }
@@ -88,7 +88,7 @@ func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (model
 
 type CachedMeteoClient struct {
 	next  MeteoClient
-	cache repo.CacheRepo
+	cache cache.Repository
 	group singleflight.Group
 }
 
@@ -97,7 +97,7 @@ type cachedForecast struct {
 	Precs []float64 `json:"precs"`
 }
 
-func NewCachedMeteoClient(next MeteoClient, cache repo.CacheRepo) *CachedMeteoClient {
+func NewCachedMeteoClient(next MeteoClient, cache cache.Repository) *CachedMeteoClient {
 	return &CachedMeteoClient{next: next, cache: cache}
 }
 
@@ -122,11 +122,11 @@ func (c *CachedMeteoClient) GetForecast(ctx context.Context, lat, lon float64) (
 
 type CachedOpenAQClient struct {
 	next  OpenAQClient
-	cache repo.CacheRepo
+	cache cache.Repository
 	group singleflight.Group
 }
 
-func NewCachedOpenAQClient(next OpenAQClient, cache repo.CacheRepo) *CachedOpenAQClient {
+func NewCachedOpenAQClient(next OpenAQClient, cache cache.Repository) *CachedOpenAQClient {
 	return &CachedOpenAQClient{next: next, cache: cache}
 }
 
@@ -147,11 +147,11 @@ type cachedCoordinates struct {
 
 type CachedNominatimClient struct {
 	next  NominatimClient
-	cache repo.CacheRepo
+	cache cache.Repository
 	group singleflight.Group
 }
 
-func NewCachedNominatimClient(next NominatimClient, cache repo.CacheRepo) *CachedNominatimClient {
+func NewCachedNominatimClient(next NominatimClient, cache cache.Repository) *CachedNominatimClient {
 	return &CachedNominatimClient{next: next, cache: cache}
 }
 
@@ -175,7 +175,7 @@ func (c *CachedNominatimClient) Search(ctx context.Context, query string) (float
 
 type CachedCurrencyClient struct {
 	next  CurrencyClient
-	cache repo.CacheRepo
+	cache cache.Repository
 	group singleflight.Group
 }
 
@@ -183,19 +183,19 @@ func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...st
 	return ValidateCurrencies(ctx, c, currencyCodes...)
 }
 
-func NewCachedCurrencyClient(next CurrencyClient, cache repo.CacheRepo) *CachedCurrencyClient {
+func NewCachedCurrencyClient(next CurrencyClient, cache cache.Repository) *CachedCurrencyClient {
 	return &CachedCurrencyClient{next: next, cache: cache}
 }
 
-func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string) (model.Currency, error) {
+func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string) (Currency, error) {
 	base = strings.ToUpper(strings.TrimSpace(base))
 	key := "currency:base:" + base
 
-	rates, err := doCachedJSON(ctx, c.cache, &c.group, key, currencyCacheTTL, func(ctx context.Context) (model.Currency, error) {
+	rates, err := doCachedJSON(ctx, c.cache, &c.group, key, currencyCacheTTL, func(ctx context.Context) (Currency, error) {
 		return c.next.GetRates(ctx, base)
 	})
 	if err != nil {
-		return model.Currency{}, err
+		return Currency{}, err
 	}
 
 	return rates, nil
@@ -209,7 +209,7 @@ func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string) (model
 // requests for the same key only trigger one upstream call.
 func doCachedJSON[T any](
 	ctx context.Context,
-	cache repo.CacheRepo,
+	cache cache.Repository,
 	group *singleflight.Group,
 	key string,
 	ttl time.Duration,
@@ -240,7 +240,7 @@ func doCachedJSON[T any](
 	return typed, nil
 }
 
-func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string) (T, bool) {
+func getCachedJSON[T any](ctx context.Context, cache cache.Repository, key string) (T, bool) {
 	raw, ok, err := cache.GetCache(ctx, key)
 	if err != nil {
 		slog.Debug("cache get failed",
@@ -264,7 +264,7 @@ func getCachedJSON[T any](ctx context.Context, cache repo.CacheRepo, key string)
 	return value, true
 }
 
-func setCachedJSON(ctx context.Context, cache repo.CacheRepo, key string, value any, ttl time.Duration) {
+func setCachedJSON(ctx context.Context, cache cache.Repository, key string, value any, ttl time.Duration) {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		slog.Warn("cache marshal failed",

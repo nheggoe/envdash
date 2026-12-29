@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json/v2"
-	"envdash/internal/model"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,8 +17,12 @@ var (
 	ErrCurrencyEmptyRates = errors.New("empty rates")
 )
 
+type Currency struct {
+	Rates map[string]float64 `json:"rates"`
+}
+
 type CurrencyClient interface {
-	GetRates(ctx context.Context, base string) (model.Currency, error)
+	GetRates(ctx context.Context, base string) (Currency, error)
 }
 
 type CurrencyClientImpl struct {
@@ -55,27 +58,27 @@ func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
 	return &CurrencyClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
 }
 
-func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (model.Currency, error) {
+func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (Currency, error) {
 	base = strings.ToUpper(strings.TrimSpace(base))
 	path := fmt.Sprintf("/currency/%s", base)
 
 	res, err := c.Get(ctx, path)
 	if err != nil {
-		return model.Currency{}, &APIError{Service: "currency", Err: err}
+		return Currency{}, &APIError{Service: "currency", Err: err}
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return model.Currency{}, newHTTPStatusError("currency", res)
+		return Currency{}, newHTTPStatusError("currency", res)
 	}
 
-	var currency model.Currency
+	var currency Currency
 	if err := json.UnmarshalRead(res.Body, &currency); err != nil {
-		return model.Currency{}, &APIError{Service: "currency", Err: err}
+		return Currency{}, &APIError{Service: "currency", Err: err}
 	}
 
 	if currency.Rates == nil {
-		return model.Currency{}, &APIError{Service: "currency", Err: ErrCurrencyEmptyRates}
+		return Currency{}, &APIError{Service: "currency", Err: ErrCurrencyEmptyRates}
 	}
 
 	return currency, nil

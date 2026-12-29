@@ -2,21 +2,19 @@ package main
 
 import (
 	"context"
-	"envdash/internal/config"
-	"envdash/internal/firestore"
-	"envdash/internal/handler"
-	"envdash/internal/job"
-	"envdash/internal/middleware"
-	"envdash/internal/response"
-	"envdash/internal/router"
-	"envdash/internal/server"
-	"envdash/internal/service"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+
+	"envdash/internal/app"
+	"envdash/internal/cache"
+	"envdash/internal/config"
+	"envdash/internal/httpx"
+	"envdash/internal/server"
+	"envdash/internal/store"
 
 	"github.com/joho/godotenv"
 )
@@ -39,36 +37,24 @@ func run() error {
 	}
 	level.Set(cfg.Server.LogLevel)
 
-	response.SetPrettyPrint(cfg.Response.PrettyPrint)
+	httpx.SetPrettyPrint(cfg.Response.PrettyPrint)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fs, err := firestore.New(ctx, cfg.Database)
+	db, err := store.New(ctx, cfg.Database)
 	if err != nil {
 		return err
 	}
-	defer fs.Close()
+	defer db.Close()
 
-	repos := fs.InitRepositories()
-	services := service.InitServices(cfg.Client, repos, fs)
-	services.Health.ProbeUpstream(ctx)
+	application := app.New(cfg.Client, db)
+	application.Health.ProbeUpstream(ctx)
 
-	cachePurger := job.NewCachePurger(cfg.Job.CachePurgeInterval, repos.Cache)
-	go cachePurger.Start(ctx)
+	purger := cache.NewPurger(cfg.Job.CachePurgeInterval, application.Cache)
+	go purger.Start(ctx)
 
-	chained := middleware.Chain(
-		middleware.JSONNotFound,
-		middleware.SetRequestID,
-		middleware.Logging,
-		middleware.AppendSlash,
-		middleware.NewAuthenticationMiddleWare(services.Authentication, cfg.Router, handler.EndpointAuth, handler.EndpointStatus, handler.EndpointSpec),
-		middleware.Recover,
-	)
-
-	mux := chained(router.New(cfg.Router, services))
-	srv := server.New(cfg.Server, mux)
-
+	srv := server.New(cfg.Server, application.Handler(cfg.Router))
 	return srv.Run(ctx)
 }
 

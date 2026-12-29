@@ -5,8 +5,7 @@ Developed for PROG2005 – Cloud Technologies at NTNU (Spring 2026).
 
 Clients register dashboard configurations per country and retrieve dynamically generated dashboards. The service
 integrates weather, air quality, country, and currency data from multiple upstream APIs and uses Firebase Firestore for
-persistence. The architecture follows a layered design with clear separation between HTTP handling, business logic, and
-data access.
+persistence. Each feature keeps its HTTP handlers, business logic, data types, and tests together.
 
 **Live service:** http://api.nheggoe.dev/envdash/v1/spec
 
@@ -146,49 +145,47 @@ mise run test:integration # integration tests
 
 ## Project Structure
 
-```
-cmd/server/main.go          entrypoint
+```text
+cmd/server/main.go          startup, logging, background jobs, and shutdown
 internal/
-  config/                    environment-based configuration
-  server/                    http.Server wrapper with graceful shutdown
-  router/                    ServeMux route registration
-  middleware/                auth, logging, recovery, request ID, URL cleanup
-  handler/                   HTTP handlers (one sub-mux per resource)
-  response/                  shared JSON response and error helpers
-  service/                   business logic and orchestration
-  repo/                      repository interfaces
-  firestore/                 Firestore implementations of repo interfaces
-  client/                    HTTP clients for upstream APIs + cache-aside decorator
-  model/                     domain types
-  job/                       background jobs (PurgeCache)
-  util/                      generic FP helpers (Compose, Reduce, Map, Filter)
+  app/                      application wiring, routes, and integration tests
+  auth/                     API key creation, revocation, and authentication middleware
+  registration/             dashboard configuration and partial updates
+  dashboard/                dashboard assembly and environmental measurements
+  notification/             webhook subscriptions, thresholds, and delivery
+  health/                   upstream probes and the status endpoint
+  spec/                     embedded OpenAPI schema and API reference UI
+  cache/                    Firestore cache storage and periodic cleanup
+  client/                   upstream clients and their caching decorators
+  config/                   environment settings and validation
+  httpx/                    JSON request decoding, responses, and HTTP errors
+  middleware/               request IDs, logging, recovery, URL cleanup, and JSON 404s
+  server/                   HTTP server lifecycle
+  store/                    shared Firestore connection and database health check
+  util/                     shared validation, time formatting, and function helpers
 ```
 
 ## Architecture
 
 The system follows a layered architecture where each layer only depends on the layer directly below it.
 
+
 ```mermaid
 flowchart LR
-    A[HTTP Request] --> B[Middleware]
-    B --> C[Handler]
-    C --> D[Service]
-    D --> E[Repo Interface]
-    D --> F[Client - cached]
-    E --> G[(Firestore)]
-    F --> H[Upstream API]
+    Request[HTTP request] --> Middleware --> Handler --> Service
+    Service --> Repository --> Firestore[(Firestore)]
+    Service --> Client[API client] --> API[Upstream API]
+    Client -->|Cache| Firestore
+    Service -->|Webhooks| Subscribers
 ```
 
-- **Handler** — one sub-`ServeMux` per resource, delegates to the service layer and encodes responses via shared
-  `response` helpers.
-- **Service** — business rules, validation, and orchestration. Independent upstream calls are fanned out concurrently
-  via `errgroup`.
-- **Repo / Firestore** — thin interfaces in `repo/`, implemented by `firestore/`. Decoupled so the backing store can
-  be swapped or stubbed in tests.
-- **Client** — raw HTTP clients wrapped by a cache-aside decorator with `singleflight` deduplication. Per-client
-  headers and rate limiting are injected at the `http.RoundTripper` level.
-- **Middleware** — composed functionally via `middleware.Chain` and applied once in `main.go`.
 
+- **Middleware** — handles shared tasks such as authentication and request logging.
+- **Handler** — translates HTTP requests into service calls and returns HTTP responses.
+- **Service** — applies business rules and coordinates the work needed to fulfill each request.
+- **Client** — retrieves data from external APIs.
+- **Repo / Firestore** — stores and retrieves registrations, webhook subscriptions, and API keys.
+ 
 ## Caching
 
 The service uses Firebase Firestore as a distributed cache for upstream API responses to minimize outbound requests and

@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"envdash/internal/model"
 	"fmt"
 	"testing"
 	"time"
@@ -52,14 +51,14 @@ func (c *cacheRepoStub) GetCache(_ context.Context, key string) ([]byte, bool, e
 
 type mockCountryClient struct{ mock.Mock }
 
-func (m *mockCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]model.Country, error) {
+func (m *mockCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]Country, error) {
 	args := m.Called(ctx, codes)
-	return args.Get(0).([]model.Country), args.Error(1)
+	return args.Get(0).([]Country), args.Error(1)
 }
 
-func (m *mockCountryClient) GetByName(ctx context.Context, name string) (model.Country, error) {
+func (m *mockCountryClient) GetByName(ctx context.Context, name string) (Country, error) {
 	args := m.Called(ctx, name)
-	return args.Get(0).(model.Country), args.Error(1)
+	return args.Get(0).(Country), args.Error(1)
 }
 
 type mockMeteoClient struct{ mock.Mock }
@@ -78,18 +77,18 @@ func (m *mockOpenAQClient) GetAirQuality(ctx context.Context, lat, lon float64) 
 
 type mockCurrencyClient struct{ mock.Mock }
 
-func (m *mockCurrencyClient) GetRates(ctx context.Context, base string) (model.Currency, error) {
+func (m *mockCurrencyClient) GetRates(ctx context.Context, base string) (Currency, error) {
 	args := m.Called(ctx, base)
-	return args.Get(0).(model.Currency), args.Error(1)
+	return args.Get(0).(Currency), args.Error(1)
 }
 
 func TestCachedCountryClient_GetByCode_CachesResponses(t *testing.T) {
 	cache := newCacheRepoStub()
-	country := model.Country{CCA2: "NO"}
+	country := Country{CCA2: "NO"}
 	country.Name.Common = "Norway"
 
 	next := new(mockCountryClient)
-	next.On("GetByCodes", mock.Anything, mock.Anything).Return([]model.Country{country}, nil)
+	next.On("GetByCodes", mock.Anything, mock.Anything).Return([]Country{country}, nil)
 	client := NewCachedCountryClient(next, cache)
 
 	first, err := client.GetByCode(t.Context(), "no")
@@ -152,7 +151,7 @@ func TestCachedOpenAQClient_GetAirQuality_DoesNotCacheErrors(t *testing.T) {
 
 func TestCachedCurrencyClient_GetRates_NormalizesBaseForCacheKey(t *testing.T) {
 	cache := newCacheRepoStub()
-	response := model.Currency{Rates: map[string]float64{"EUR": 0.1, "USD": 0.2}}
+	response := Currency{Rates: map[string]float64{"EUR": 0.1, "USD": 0.2}}
 
 	next := new(mockCurrencyClient)
 	next.On("GetRates", mock.Anything, "NOK").Return(response, nil)
@@ -171,8 +170,8 @@ func TestCachedCurrencyClient_GetRates_SeparatesDifferentBases(t *testing.T) {
 	cache := newCacheRepoStub()
 
 	next := new(mockCurrencyClient)
-	next.On("GetRates", mock.Anything, "NOK").Return(model.Currency{Rates: map[string]float64{"EUR": 0.1}}, nil)
-	next.On("GetRates", mock.Anything, "SEK").Return(model.Currency{Rates: map[string]float64{"EUR": 0.09}}, nil)
+	next.On("GetRates", mock.Anything, "NOK").Return(Currency{Rates: map[string]float64{"EUR": 0.1}}, nil)
+	next.On("GetRates", mock.Anything, "SEK").Return(Currency{Rates: map[string]float64{"EUR": 0.09}}, nil)
 	client := NewCachedCurrencyClient(next, cache)
 
 	_, err := client.GetRates(t.Context(), "NOK")
