@@ -13,13 +13,6 @@ import (
 
 const collection = "cache"
 
-// Repository defines storage operations for cached responses.
-type Repository interface {
-	Purge(ctx context.Context) error
-	SetCache(ctx context.Context, key string, data []byte, ttl time.Duration) error
-	GetCache(ctx context.Context, key string) ([]byte, bool, error)
-}
-
 // CacheEntry defines the structure for storing temporary data in Firestore.
 type CacheEntry struct {
 	Data      []byte    `firestore:"data"`
@@ -30,8 +23,6 @@ type CacheEntry struct {
 type FirestoreRepository struct {
 	client *firestore.Client
 }
-
-var _ Repository = (*FirestoreRepository)(nil)
 
 // NewFirestoreRepository uses the shared Firestore client.
 func NewFirestoreRepository(client *firestore.Client) *FirestoreRepository {

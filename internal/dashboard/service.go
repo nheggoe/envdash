@@ -42,25 +42,50 @@ type Notifier interface {
 	CheckThresholds(ctx context.Context, isoCode string, readings notification.Measurements)
 }
 
+// CountryLookup fetches the country a dashboard is for.
+type CountryLookup interface {
+	GetByCodes(ctx context.Context, codes ...string) ([]client.Country, error)
+}
+
+// ForecastProvider fetches hourly temperature and precipitation.
+type ForecastProvider interface {
+	GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error)
+}
+
+// AirQualityProvider fetches the latest air quality readings near a point.
+type AirQualityProvider interface {
+	GetAirQuality(ctx context.Context, lat, lon float64) (client.OpenAQAirQuality, error)
+}
+
+// Geocoder resolves a place name to coordinates.
+type Geocoder interface {
+	Search(ctx context.Context, query string) (float64, float64, error)
+}
+
+// RateProvider fetches exchange rates for a base currency.
+type RateProvider interface {
+	GetRates(ctx context.Context, base string) (client.Currency, error)
+}
+
 // Service assembles dashboards from registrations and upstream data.
 type Service struct {
 	regRepo         RegistrationReader
-	countryClient   client.CountryClient
-	meteoClient     client.MeteoClient
-	openAQClient    client.OpenAQClient
-	nominatimClient client.NominatimClient
-	currencyClient  client.CurrencyClient
+	countryClient   CountryLookup
+	meteoClient     ForecastProvider
+	openAQClient    AirQualityProvider
+	nominatimClient Geocoder
+	currencyClient  RateProvider
 	notifier        Notifier
 }
 
 // NewService initializes a new dashboard service with all dependencies
 func NewService(
 	regRepo RegistrationReader,
-	countryClient client.CountryClient,
-	meteoClient client.MeteoClient,
-	openAQClient client.OpenAQClient,
-	nominatimClient client.NominatimClient,
-	currencyClient client.CurrencyClient,
+	countryClient CountryLookup,
+	meteoClient ForecastProvider,
+	openAQClient AirQualityProvider,
+	nominatimClient Geocoder,
+	currencyClient RateProvider,
 	notifier Notifier,
 ) *Service {
 	check := util.MustNotNil("dashboard service")

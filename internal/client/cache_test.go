@@ -15,10 +15,6 @@ type cacheRepoStub struct {
 	data map[string]cachedItem
 }
 
-func (c *cacheRepoStub) Purge(_ context.Context) error {
-	return nil
-}
-
 type cachedItem struct {
 	data      []byte
 	expiresAt time.Time

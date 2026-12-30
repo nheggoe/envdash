@@ -9,12 +9,17 @@ import (
 	"envdash/internal/util"
 )
 
-type Purger struct {
-	ticker *time.Ticker
-	repo   Repository
+// Purgeable removes expired cache entries.
+type Purgeable interface {
+	Purge(ctx context.Context) error
 }
 
-func NewPurger(interval time.Duration, repo Repository) *Purger {
+type Purger struct {
+	ticker *time.Ticker
+	repo   Purgeable
+}
+
+func NewPurger(interval time.Duration, repo Purgeable) *Purger {
 	util.MustNotNil("cache purger")("cache repository", repo)
 	slog.Info("cache purger created", slog.Duration("interval", interval))
 	return &Purger{

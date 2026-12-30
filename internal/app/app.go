@@ -15,7 +15,7 @@ import (
 
 type App struct {
 	Health        *health.Service
-	Cache         cache.Repository
+	Cache         cache.Purgeable
 	auth          *auth.Service
 	registrations *registration.Service
 	notifications *notification.Service

@@ -11,10 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"envdash/internal/cache"
-
 	"golang.org/x/sync/singleflight"
 )
+
+// Cache stores upstream responses for the cached clients.
+type Cache interface {
+	GetCache(ctx context.Context, key string) ([]byte, bool, error)
+	SetCache(ctx context.Context, key string, data []byte, ttl time.Duration) error
+}
 
 // Cache TTLs per data source. Volatile data (weather, AQ) expires quickly;
 // stable data (countries) is kept longer to minimize upstream requests.
@@ -36,11 +40,11 @@ var errUnexpectedCacheType = errors.New("unexpected cached value type")
 
 type CachedCountryClient struct {
 	next  CountryClient
-	cache cache.Repository
+	cache Cache
 	group singleflight.Group
 }
 
-func NewCachedCountryClient(next CountryClient, cache cache.Repository) *CachedCountryClient {
+func NewCachedCountryClient(next CountryClient, cache Cache) *CachedCountryClient {
 	return &CachedCountryClient{next: next, cache: cache}
 }
 
@@ -88,7 +92,7 @@ func (c *CachedCountryClient) GetByName(ctx context.Context, name string) (Count
 
 type CachedMeteoClient struct {
 	next  MeteoClient
-	cache cache.Repository
+	cache Cache
 	group singleflight.Group
 }
 
@@ -97,7 +101,7 @@ type cachedForecast struct {
 	Precs []float64 `json:"precs"`
 }
 
-func NewCachedMeteoClient(next MeteoClient, cache cache.Repository) *CachedMeteoClient {
+func NewCachedMeteoClient(next MeteoClient, cache Cache) *CachedMeteoClient {
 	return &CachedMeteoClient{next: next, cache: cache}
 }
 
@@ -122,11 +126,11 @@ func (c *CachedMeteoClient) GetForecast(ctx context.Context, lat, lon float64) (
 
 type CachedOpenAQClient struct {
 	next  OpenAQClient
-	cache cache.Repository
+	cache Cache
 	group singleflight.Group
 }
 
-func NewCachedOpenAQClient(next OpenAQClient, cache cache.Repository) *CachedOpenAQClient {
+func NewCachedOpenAQClient(next OpenAQClient, cache Cache) *CachedOpenAQClient {
 	return &CachedOpenAQClient{next: next, cache: cache}
 }
 
@@ -147,11 +151,11 @@ type cachedCoordinates struct {
 
 type CachedNominatimClient struct {
 	next  NominatimClient
-	cache cache.Repository
+	cache Cache
 	group singleflight.Group
 }
 
-func NewCachedNominatimClient(next NominatimClient, cache cache.Repository) *CachedNominatimClient {
+func NewCachedNominatimClient(next NominatimClient, cache Cache) *CachedNominatimClient {
 	return &CachedNominatimClient{next: next, cache: cache}
 }
 
@@ -175,7 +179,7 @@ func (c *CachedNominatimClient) Search(ctx context.Context, query string) (float
 
 type CachedCurrencyClient struct {
 	next  CurrencyClient
-	cache cache.Repository
+	cache Cache
 	group singleflight.Group
 }
 
@@ -183,7 +187,7 @@ func (c *CachedCurrencyClient) Validate(ctx context.Context, currencyCodes ...st
 	return ValidateCurrencies(ctx, c, currencyCodes...)
 }
 
-func NewCachedCurrencyClient(next CurrencyClient, cache cache.Repository) *CachedCurrencyClient {
+func NewCachedCurrencyClient(next CurrencyClient, cache Cache) *CachedCurrencyClient {
 	return &CachedCurrencyClient{next: next, cache: cache}
 }
 
@@ -209,7 +213,7 @@ func (c *CachedCurrencyClient) GetRates(ctx context.Context, base string) (Curre
 // requests for the same key only trigger one upstream call.
 func doCachedJSON[T any](
 	ctx context.Context,
-	cache cache.Repository,
+	cache Cache,
 	group *singleflight.Group,
 	key string,
 	ttl time.Duration,
@@ -240,7 +244,7 @@ func doCachedJSON[T any](
 	return typed, nil
 }
 
-func getCachedJSON[T any](ctx context.Context, cache cache.Repository, key string) (T, bool) {
+func getCachedJSON[T any](ctx context.Context, cache Cache, key string) (T, bool) {
 	raw, ok, err := cache.GetCache(ctx, key)
 	if err != nil {
 		slog.Debug("cache get failed",
@@ -264,7 +268,7 @@ func getCachedJSON[T any](ctx context.Context, cache cache.Repository, key strin
 	return value, true
 }
 
-func setCachedJSON(ctx context.Context, cache cache.Repository, key string, value any, ttl time.Duration) {
+func setCachedJSON(ctx context.Context, cache Cache, key string, value any, ttl time.Duration) {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		slog.Warn("cache marshal failed",

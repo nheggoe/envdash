@@ -33,11 +33,6 @@ func (m *mockCountryClient) GetByCodes(ctx context.Context, codes ...string) ([]
 	return args.Get(0).([]client.Country), args.Error(1)
 }
 
-func (m *mockCountryClient) GetByName(ctx context.Context, name string) (client.Country, error) {
-	args := m.Called(ctx, name)
-	return args.Get(0).(client.Country), args.Error(1)
-}
-
 type mockMeteoClient struct{ mock.Mock }
 
 func (m *mockMeteoClient) GetForecast(ctx context.Context, lat, lon float64) ([]float64, []float64, error) {
