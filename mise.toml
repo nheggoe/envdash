@@ -1,6 +1,20 @@
 [tools]
 go = "1.27"
 
+[hooks]
+enter = { task = "init" }
+
+[tasks.init]
+description = "Install the Git pre-commit hook"
+quiet = true
+run = '''
+[ -e .git ] || exit 0
+hook=$(git rev-parse --git-path hooks/pre-commit)
+if [ ! -e "$hook" ] && [ ! -L "$hook" ]; then
+  mise generate git-pre-commit --write
+fi
+'''
+
 [tasks.prod]
 env = { LOG_FORMAT = "json" }
 description = "start the project locally"
@@ -15,8 +29,17 @@ description = "starts the dev server (with hot reloading on file change)"
 depends_post = ["cleanup"]
 run = "air"
 
-
 # ================ misc ================
+
+[tasks.fmt]
+tools = { oxfmt = "latest" }
+description = "Format project files with oxfmt"
+run = "oxfmt"
+
+[tasks.pre-commit]
+tools = { oxfmt = "latest" }
+description = "Check formatting before committing"
+run = "oxfmt --check"
 
 [tasks.fix]
 description = "go fix"
@@ -40,7 +63,6 @@ if [ -d ./bin ]; then
   rm -rf ./bin
 fi
 '''
-
 
 # ================ testing ================
 

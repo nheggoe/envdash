@@ -1,24 +1,25 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>API Reference</title>
-    <link rel="icon" href="https://scalar.com/favicon.svg">
-</head>
-<body>
-<div id="app"></div>
-<script type="module">
-    import { createApiReference } from 'https://cdn.jsdelivr.net/npm/@scalar/api-reference/esm.js'
+    <link rel="icon" href="https://scalar.com/favicon.svg" />
+  </head>
 
-    createApiReference('#app', {
-        url: 'OPENAPI_SPEC_URL',
-        theme: 'elysiajs',
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApiReference } from "https://cdn.jsdelivr.net/npm/@scalar/api-reference/esm.js";
+
+      createApiReference("#app", {
+        url: "OPENAPI_SPEC_URL",
+        theme: "elysiajs",
         persistAuth: true,
         defaultOpenFirstTag: false,
-        featuredClients: ['http/http1.1', 'shell/curl', 'js/fetch', 'rust/reqwest'],
-        defaultHttpClient: 'http/http1.1',
-    })
-</script>
-</body>
+        featuredClients: ["http/http1.1", "shell/curl", "js/fetch", "rust/reqwest"],
+        defaultHttpClient: "http/http1.1",
+      });
+    </script>
+  </body>
 </html>

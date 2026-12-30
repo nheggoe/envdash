@@ -169,7 +169,6 @@ internal/
 
 The system follows a layered architecture where each layer only depends on the layer directly below it.
 
-
 ```mermaid
 flowchart LR
     Request[HTTP request] --> Middleware --> Handler --> Service
@@ -179,13 +178,12 @@ flowchart LR
     Service -->|Webhooks| Subscribers
 ```
 
-
 - **Middleware** — handles shared tasks such as authentication and request logging.
 - **Handler** — translates HTTP requests into service calls and returns HTTP responses.
 - **Service** — applies business rules and coordinates the work needed to fulfill each request.
 - **Client** — retrieves data from external APIs.
 - **Repo / Firestore** — stores and retrieves registrations, webhook subscriptions, and API keys.
- 
+
 ## Caching
 
 The service uses Firebase Firestore as a distributed cache for upstream API responses to minimize outbound requests and
