@@ -68,7 +68,7 @@ func (r *inMemoryRegistrationRepo) Update(_ context.Context, id string, fields m
 		reg.Country, _ = v.(string)
 	}
 	if v, exists := fields["isoCode"]; exists {
-		reg.IsoCode, _ = v.(string)
+		reg.ISOCode, _ = v.(string)
 	}
 	r.data[id] = reg
 	return nil
@@ -180,11 +180,11 @@ func TestRegistrationService_Create(t *testing.T) {
 	}{
 		{
 			name: "valid with country",
-			reg:  Registration{Country: "Norway", IsoCode: "NO", Features: &Features{Temperature: true}},
+			reg:  Registration{Country: "Norway", ISOCode: "NO", Features: &Features{Temperature: true}},
 		},
 		{
 			name: "valid with isoCode only",
-			reg:  Registration{IsoCode: "NO"},
+			reg:  Registration{ISOCode: "NO"},
 		},
 		{
 			name: "valid with country only",
@@ -197,7 +197,7 @@ func TestRegistrationService_Create(t *testing.T) {
 		},
 		{
 			name:    "mismatched country and isoCode",
-			reg:     Registration{Country: "Norway", IsoCode: "SE"},
+			reg:     Registration{Country: "Norway", ISOCode: "SE"},
 			wantErr: true,
 		},
 		{
@@ -233,7 +233,7 @@ func TestRegistrationService_Create(t *testing.T) {
 			if stored.Country == "" {
 				t.Fatal("expected normalized country to be stored")
 			}
-			if stored.IsoCode == "" {
+			if stored.ISOCode == "" {
 				t.Fatal("expected normalized isoCode to be stored")
 			}
 		})
@@ -244,7 +244,7 @@ func TestRegistrationService_Create_InvalidISOCode(t *testing.T) {
 	svc := NewService(newInMemoryRegistrationRepo(), &recordingNotifier{}, newStubCountryResolver(), &noopCurrencyValidator{})
 
 	_, err := svc.Create(t.Context(), Registration{
-		IsoCode:  "j",
+		ISOCode:  "j",
 		Features: &Features{Temperature: true},
 	})
 	if err == nil {
@@ -264,7 +264,7 @@ func TestRegistrationService_GetByID(t *testing.T) {
 	svc := NewService(newInMemoryRegistrationRepo(), &recordingNotifier{}, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
-	created, err := svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
+	created, err := svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
 	if err != nil {
 		t.Fatalf("setup failed: %v", err)
 	}
@@ -292,7 +292,7 @@ func TestRegistrationService_Update(t *testing.T) {
 	svc := NewService(newInMemoryRegistrationRepo(), &recordingNotifier{}, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
-	created, err := svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
+	created, err := svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
 	if err != nil {
 		t.Fatalf("setup failed: %v", err)
 	}
@@ -332,7 +332,7 @@ func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 	svc := NewService(inMemoryRepo, &recordingNotifier{}, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
-	created, err := svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
+	created, err := svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
 	if err != nil {
 		t.Fatalf("setup failed: %v", err)
 	}
@@ -350,8 +350,8 @@ func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 	if reg.Country != "Sweden" {
 		t.Errorf("expected country Sweden, got %q", reg.Country)
 	}
-	if reg.IsoCode != "SE" {
-		t.Errorf("expected isoCode SE, got %q", reg.IsoCode)
+	if reg.ISOCode != "SE" {
+		t.Errorf("expected isoCode SE, got %q", reg.ISOCode)
 	}
 
 	// Updating only country should normalize isoCode
@@ -364,8 +364,8 @@ func TestRegistrationService_Update_NormalizesCountryPair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if reg.IsoCode != "NO" {
-		t.Errorf("expected isoCode NO, got %q", reg.IsoCode)
+	if reg.ISOCode != "NO" {
+		t.Errorf("expected isoCode NO, got %q", reg.ISOCode)
 	}
 	if reg.Country != "Norway" {
 		t.Errorf("expected country Norway, got %q", reg.Country)
@@ -376,7 +376,7 @@ func TestRegistrationService_Delete(t *testing.T) {
 	svc := NewService(newInMemoryRegistrationRepo(), &recordingNotifier{}, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
-	created, err := svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
+	created, err := svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
 	if err != nil {
 		t.Fatalf("setup failed: %v", err)
 	}
@@ -406,7 +406,7 @@ func TestRegistrationService_Update_UsesExistingISOCodeForNotification(t *testin
 	svc := NewService(regRepo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
-	created, err := svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
+	created, err := svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
 	if err != nil {
 		t.Fatalf("setup failed: %v", err)
 	}
@@ -434,7 +434,7 @@ func TestRegistrationService_Delete_UsesStoredISOCodeForNotification(t *testing.
 	svc := NewService(regRepo, notifier, newStubCountryResolver(), &noopCurrencyValidator{})
 	ctx := t.Context()
 
-	created, err := svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
+	created, err := svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
 	if err != nil {
 		t.Fatalf("setup failed: %v", err)
 	}
@@ -468,8 +468,8 @@ func TestRegistrationService_GetAll(t *testing.T) {
 		t.Errorf("expected empty list, got %d", len(regs))
 	}
 
-	_, _ = svc.Create(ctx, Registration{Country: "Norway", IsoCode: "NO"})
-	_, _ = svc.Create(ctx, Registration{Country: "Sweden", IsoCode: "SE"})
+	_, _ = svc.Create(ctx, Registration{Country: "Norway", ISOCode: "NO"})
+	_, _ = svc.Create(ctx, Registration{Country: "Sweden", ISOCode: "SE"})
 
 	regs, err = svc.GetAll(ctx)
 	if err != nil {

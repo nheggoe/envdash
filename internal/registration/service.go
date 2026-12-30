@@ -83,7 +83,7 @@ func (svc *Service) Set(ctx context.Context, id string, reg Registration) error 
 		return fmt.Errorf("set registration %q: %w", id, err)
 	}
 
-	svc.notifier.Notify(ctx, notification.EventChange, reg.IsoCode, ts)
+	svc.notifier.Notify(ctx, notification.EventChange, reg.ISOCode, ts)
 	return nil
 }
 
@@ -102,7 +102,7 @@ func (svc *Service) Create(ctx context.Context, reg Registration) (Registration,
 		return Registration{}, fmt.Errorf("create registration: %w", err)
 	}
 
-	svc.notifier.Notify(ctx, notification.EventRegister, reg.IsoCode, timeStamp)
+	svc.notifier.Notify(ctx, notification.EventRegister, reg.ISOCode, timeStamp)
 
 	return Registration{
 		ID:         id,
@@ -144,25 +144,25 @@ func (svc *Service) Update(ctx context.Context, id string, fields map[string]any
 	}
 
 	_, hasCountry := fields["country"]
-	_, hasIsoCode := fields["isoCode"]
+	_, hasISOCode := fields["isoCode"]
 
 	updatedCountry := reg.Country
 	if country, ok := fields["country"].(string); ok {
 		updatedCountry = country
 	}
 
-	updatedISOCode := reg.IsoCode
+	updatedISOCode := reg.ISOCode
 	if isoCode, ok := fields["isoCode"].(string); ok {
 		updatedISOCode = isoCode
 	}
 
-	if hasCountry || hasIsoCode {
+	if hasCountry || hasISOCode {
 		normalizeCountry := updatedCountry
 		normalizeISOCode := updatedISOCode
-		if hasCountry && !hasIsoCode {
+		if hasCountry && !hasISOCode {
 			normalizeISOCode = ""
 		}
-		if hasIsoCode && !hasCountry {
+		if hasISOCode && !hasCountry {
 			normalizeCountry = ""
 		}
 
@@ -207,7 +207,7 @@ func (svc *Service) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("delete registration %q: %w", id, err)
 	}
 
-	svc.notifier.Notify(ctx, notification.EventDelete, reg.IsoCode, time.Now())
+	svc.notifier.Notify(ctx, notification.EventDelete, reg.ISOCode, time.Now())
 	return nil
 }
 
@@ -226,12 +226,12 @@ func (svc *Service) normalizeAndValidate(ctx context.Context, reg *Registration)
 	g, gCtx := errgroup.WithContext(ctx)
 
 	g.Go(func() error {
-		normalizedCountry, normalizedISOCode, err := svc.normalizeCountry(gCtx, reg.Country, reg.IsoCode)
+		normalizedCountry, normalizedISOCode, err := svc.normalizeCountry(gCtx, reg.Country, reg.ISOCode)
 		if err != nil {
 			return err
 		}
 		reg.Country = normalizedCountry
-		reg.IsoCode = normalizedISOCode
+		reg.ISOCode = normalizedISOCode
 		return nil
 	})
 

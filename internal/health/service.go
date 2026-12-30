@@ -52,21 +52,21 @@ type Service struct {
 }
 
 // NewService initializes a [Service] with the provided [StatusChecker] dependencies for various components.
-func NewService(countryApi, meteoApi, openAQApi, nominatimApi, currencyApi StatusChecker, notificationDB Pinger, webhooks WebhookCounter) *Service {
+func NewService(countries, meteo, openAQ, nominatim, currency StatusChecker, notificationDB Pinger, webhooks WebhookCounter) *Service {
 	check := util.MustNotNil("health service")
-	check("country api", countryApi)
-	check("meteo api", meteoApi)
-	check("OpenAQ api", openAQApi)
-	check("nominatim api", nominatimApi)
-	check("currency api", currencyApi)
+	check("country api", countries)
+	check("meteo api", meteo)
+	check("OpenAQ api", openAQ)
+	check("nominatim api", nominatim)
+	check("currency api", currency)
 	check("notification DB", notificationDB)
 	check("webhook counter", webhooks)
 	return &Service{
-		countries:      countryApi,
-		meteo:          meteoApi,
-		openAQ:         openAQApi,
-		nominatim:      nominatimApi,
-		currency:       currencyApi,
+		countries:      countries,
+		meteo:          meteo,
+		openAQ:         openAQ,
+		nominatim:      nominatim,
+		currency:       currency,
 		notificationDB: pingerAdapter{p: notificationDB},
 		webhooks:       webhooks,
 	}

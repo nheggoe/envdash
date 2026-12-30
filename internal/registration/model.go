@@ -3,7 +3,7 @@ package registration
 type Registration struct {
 	ID         string    `json:"id,omitempty" firestore:"id,omitempty"`
 	Country    string    `json:"country,omitempty" firestore:"country,omitempty"`
-	IsoCode    string    `json:"isoCode,omitempty" firestore:"isoCode,omitempty"`
+	ISOCode    string    `json:"isoCode,omitempty" firestore:"isoCode,omitempty"`
 	Features   *Features `json:"features,omitzero" firestore:"features,omitempty"`
 	LastChange string    `json:"lastChange,omitempty" firestore:"lastChange,omitempty"`
 }
@@ -23,7 +23,7 @@ type Features struct {
 // Nil fields are omitted from the update.
 type Patch struct {
 	Country  *string        `json:"country,omitzero"`
-	IsoCode  *string        `json:"isoCode,omitzero"`
+	ISOCode  *string        `json:"isoCode,omitzero"`
 	Features *FeaturesPatch `json:"features,omitzero"`
 }
 
@@ -49,8 +49,8 @@ func (p Patch) ToFields() map[string]any {
 	if p.Country != nil {
 		fields["country"] = *p.Country
 	}
-	if p.IsoCode != nil {
-		fields["isoCode"] = *p.IsoCode
+	if p.ISOCode != nil {
+		fields["isoCode"] = *p.ISOCode
 	}
 	if p.Features != nil {
 		f := p.Features

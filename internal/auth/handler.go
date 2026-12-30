@@ -28,7 +28,7 @@ func NewHandler(prefix string, svc *Service) http.Handler {
 
 		switch r.Method {
 		case http.MethodPost:
-			registerApiKey(ctx, w, svc, r)
+			registerAPIKey(ctx, w, svc, r)
 		default:
 			httpx.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -42,7 +42,7 @@ func NewHandler(prefix string, svc *Service) http.Handler {
 
 		switch r.Method {
 		case http.MethodDelete:
-			revokeApiKey(ctx, w, svc, apiKey)
+			revokeAPIKey(ctx, w, svc, apiKey)
 		default:
 			httpx.WriteError(w, http.StatusMethodNotAllowed)
 		}
@@ -51,7 +51,7 @@ func NewHandler(prefix string, svc *Service) http.Handler {
 	return mux
 }
 
-func registerApiKey(ctx context.Context, w http.ResponseWriter, svc *Service, r *http.Request) {
+func registerAPIKey(ctx context.Context, w http.ResponseWriter, svc *Service, r *http.Request) {
 	entry, decodeErr := httpx.DecodeJSON[Entry](r)
 	if decodeErr != nil {
 		httpx.WriteError(w, decodeErr.Status, decodeErr.Error())
@@ -80,7 +80,7 @@ func registerApiKey(ctx context.Context, w http.ResponseWriter, svc *Service, r 
 	httpx.WriteJSON(w, http.StatusCreated, resp)
 }
 
-func revokeApiKey(ctx context.Context, w http.ResponseWriter, svc *Service, apiKey string) {
+func revokeAPIKey(ctx context.Context, w http.ResponseWriter, svc *Service, apiKey string) {
 	if err := svc.RevokeAPIKey(ctx, apiKey); err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):

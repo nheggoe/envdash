@@ -2,7 +2,7 @@ package dashboard
 
 type Dashboard struct {
 	Country       string   `json:"country"`
-	IsoCode       string   `json:"isoCode"`
+	ISOCode       string   `json:"isoCode"`
 	Features      Features `json:"features"`
 	LastRetrieval string   `json:"lastRetrieval"`
 }

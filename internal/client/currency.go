@@ -55,7 +55,7 @@ func (c *CurrencyClientImpl) Validate(ctx context.Context, currencyCodes ...stri
 }
 
 func NewCurrencyClient(baseURL string) *CurrencyClientImpl {
-	return &CurrencyClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
+	return &CurrencyClientImpl{NewHTTPClient(baseURL, DefaultTimeout)}
 }
 
 func (c *CurrencyClientImpl) GetRates(ctx context.Context, base string) (Currency, error) {

@@ -5,12 +5,12 @@ import (
 	"net/http"
 )
 
-type MiddleWare = func(next http.Handler) http.Handler
+type Middleware = func(next http.Handler) http.Handler
 
-// Chain combines multiple MiddleWare into one, applying them left to right.
+// Chain combines multiple Middleware into one, applying them left to right.
 //
-// For example, Chain(logging, clean, auth) produces a MiddleWare that
+// For example, Chain(logging, clean, auth) produces a Middleware that
 // executes logging -> clean -> auth -> handler.
-func Chain(ware ...MiddleWare) MiddleWare {
+func Chain(ware ...Middleware) Middleware {
 	return util.Reduce(ware, util.Compose)
 }

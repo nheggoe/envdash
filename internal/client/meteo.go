@@ -18,7 +18,7 @@ type MeteoClientImpl struct {
 
 func NewMeteoClient(baseURL string) *MeteoClientImpl {
 	return &MeteoClientImpl{
-		HTTPClient: NewHTTPClient(baseURL, DefaultTimeOut),
+		HTTPClient: NewHTTPClient(baseURL, DefaultTimeout),
 	}
 }
 

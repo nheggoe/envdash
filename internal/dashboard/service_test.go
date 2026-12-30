@@ -80,7 +80,7 @@ func TestDashboardService_GetDashboard_PopulatesFeatures(t *testing.T) {
 	reg := registration.Registration{
 		ID:      "reg-1",
 		Country: "Norway",
-		IsoCode: "NO",
+		ISOCode: "NO",
 		Features: &registration.Features{
 			Temperature:      true,
 			Precipitation:    true,
@@ -142,7 +142,7 @@ func TestDashboardService_GetDashboard_UnknownAirQualityWhenNoUsableReadings(t *
 	reg := registration.Registration{
 		ID:      "reg-1",
 		Country: "Norway",
-		IsoCode: "NO",
+		ISOCode: "NO",
 		Features: &registration.Features{
 			AirQuality: true,
 		},

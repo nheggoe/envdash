@@ -13,7 +13,7 @@ func (e *ErrInvalidEntry) Error() string {
 type Entry struct {
 	Name      string `json:"name"`
 	Email     string `json:"email"`
-	ApiKey    string `json:"key"`
+	APIKey    string `json:"key" firestore:"ApiKey"`
 	CreatedAt string `json:"createdAt"`
 }
 

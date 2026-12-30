@@ -683,7 +683,7 @@ func TestSpecIntegration_Dashboard_AggregatesDataAndCachesUpstreamResponses(t *t
 	require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 
 	assert.Equal(t, "Norway", dashboard.Country)
-	assert.Equal(t, "NO", dashboard.IsoCode)
+	assert.Equal(t, "NO", dashboard.ISOCode)
 	require.NotNil(t, dashboard.Features.Temperature)
 	assert.InDelta(t, 3.0, *dashboard.Features.Temperature, 0.001)
 	require.NotNil(t, dashboard.Features.Precipitation)
@@ -737,7 +737,7 @@ func TestSpecIntegration_Dashboard_WorksWhenRegistrationUsesCountryOrIsoCodeOnly
 		var dashboard dashboard.Dashboard
 		require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 		assert.Equal(t, "Norway", dashboard.Country)
-		assert.Equal(t, "NO", dashboard.IsoCode)
+		assert.Equal(t, "NO", dashboard.ISOCode)
 	})
 
 	t.Run("isoCode only registration still resolves country name", func(t *testing.T) {
@@ -753,7 +753,7 @@ func TestSpecIntegration_Dashboard_WorksWhenRegistrationUsesCountryOrIsoCodeOnly
 		var dashboard dashboard.Dashboard
 		require.NoError(t, json.UnmarshalRead(rec.Body, &dashboard))
 		assert.Equal(t, "Norway", dashboard.Country)
-		assert.Equal(t, "NO", dashboard.IsoCode)
+		assert.Equal(t, "NO", dashboard.ISOCode)
 	})
 }
 

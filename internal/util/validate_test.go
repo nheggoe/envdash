@@ -24,7 +24,7 @@ func TestIsValidCountryCode(t *testing.T) {
 	}
 }
 
-func Test_isAsciiAlpha(t *testing.T) {
+func Test_isASCIIAlpha(t *testing.T) {
 	tests := []struct {
 		message string
 		args    rune
@@ -42,7 +42,7 @@ func Test_isAsciiAlpha(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.message, func(t *testing.T) {
-			assert.Equal(t, tt.want, isAsciiAlpha(tt.args), tt.message)
+			assert.Equal(t, tt.want, isASCIIAlpha(tt.args), tt.message)
 		})
 	}
 }

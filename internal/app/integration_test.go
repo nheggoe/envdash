@@ -61,7 +61,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 	require.NoError(t, json.UnmarshalRead(rec.Body, &fetched))
 	assert.Equal(t, id, fetched.ID)
 	assert.Equal(t, "Norway", fetched.Country)
-	assert.Equal(t, "NO", fetched.IsoCode)
+	assert.Equal(t, "NO", fetched.ISOCode)
 	assert.True(t, fetched.Features.Temperature)
 
 	// GET all — should contain our registration
@@ -80,7 +80,7 @@ func TestIntegration_RegistrationLifecycle(t *testing.T) {
 	var replaced registration.Registration
 	require.NoError(t, json.UnmarshalRead(rec.Body, &replaced))
 	assert.Equal(t, "Sweden", replaced.Country)
-	assert.Equal(t, "SE", replaced.IsoCode)
+	assert.Equal(t, "SE", replaced.ISOCode)
 
 	// PATCH — partial update
 	rec = app.Request(t, http.MethodPatch, "/registrations/"+id+"/", `{"country":"Norway"}`)

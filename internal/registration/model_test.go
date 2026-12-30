@@ -44,7 +44,7 @@ func TestRegistrationPatch_ToFields(t *testing.T) {
 		},
 		{
 			name:      "isoCode only",
-			patch:     Patch{IsoCode: new("NO")},
+			patch:     Patch{ISOCode: new("NO")},
 			wantKeys:  []string{"isoCode"},
 			wantCount: 1,
 		},
@@ -70,7 +70,7 @@ func TestRegistrationPatch_ToFields(t *testing.T) {
 			name: "all fields",
 			patch: Patch{
 				Country: new("Norway"),
-				IsoCode: new("NO"),
+				ISOCode: new("NO"),
 				Features: &FeaturesPatch{
 					Temperature: new(true),
 					Capital:     new(false),

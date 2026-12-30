@@ -38,7 +38,7 @@ type CountryClientImpl struct {
 }
 
 func NewCountriesClient(baseURL string) *CountryClientImpl {
-	return &CountryClientImpl{NewHTTPClient(baseURL, DefaultTimeOut)}
+	return &CountryClientImpl{NewHTTPClient(baseURL, DefaultTimeout)}
 }
 
 func (c *CountryClientImpl) GetByName(ctx context.Context, name string) (Country, error) {

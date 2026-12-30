@@ -28,7 +28,7 @@ func TestHTTPClient_Get_ReturnsUpstreamStatus(t *testing.T) {
 	server := statusServer(http.StatusServiceUnavailable)
 	defer server.Close()
 
-	client := NewHTTPClient(server.URL, DefaultTimeOut)
+	client := NewHTTPClient(server.URL, DefaultTimeout)
 
 	res, err := client.Get(t.Context(), "/health")
 	require.NoError(t, err)

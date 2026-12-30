@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const DefaultTimeOut = 2 * time.Second
+const DefaultTimeout = 2 * time.Second
 
 // APIError is the unified error type for all API client operations.
 type APIError struct {

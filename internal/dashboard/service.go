@@ -118,7 +118,7 @@ func (s *Service) GetDashboard(ctx context.Context, id string) (Dashboard, error
 		reg.Features = &registration.Features{}
 	}
 
-	countries, err := s.countryClient.GetByCodes(ctx, reg.IsoCode)
+	countries, err := s.countryClient.GetByCodes(ctx, reg.ISOCode)
 	if err != nil {
 		return Dashboard{}, err
 	}
@@ -126,8 +126,8 @@ func (s *Service) GetDashboard(ctx context.Context, id string) (Dashboard, error
 	if reg.Country == "" {
 		reg.Country = country.Name.Common
 	}
-	if reg.IsoCode == "" {
-		reg.IsoCode = country.CCA2
+	if reg.ISOCode == "" {
+		reg.ISOCode = country.CCA2
 	}
 
 	if len(country.LatLng) < minCoordinates {
@@ -141,7 +141,7 @@ func (s *Service) GetDashboard(ctx context.Context, id string) (Dashboard, error
 
 	dashboard := Dashboard{
 		Country:       reg.Country,
-		IsoCode:       reg.IsoCode,
+		ISOCode:       reg.ISOCode,
 		Features:      Features{},
 		LastRetrieval: util.FormatTime(timeStamp),
 	}
@@ -155,10 +155,10 @@ func (s *Service) GetDashboard(ctx context.Context, id string) (Dashboard, error
 	_ = g.Wait()
 
 	// Trigger threshold events before invoke
-	s.notifier.CheckThresholds(ctx, reg.IsoCode, dashboard.Features.measurements())
+	s.notifier.CheckThresholds(ctx, reg.ISOCode, dashboard.Features.measurements())
 
 	// Always trigger INVOKE event
-	s.notifier.Notify(ctx, notification.EventInvoke, reg.IsoCode, timeStamp)
+	s.notifier.Notify(ctx, notification.EventInvoke, reg.ISOCode, timeStamp)
 
 	return dashboard, nil
 }

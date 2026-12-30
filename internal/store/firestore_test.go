@@ -85,7 +85,7 @@ func TestFirestore_RegistrationCRUD(t *testing.T) {
 	// Test create
 	testReg := registration.Registration{
 		Country: "Testcountry",
-		IsoCode: "TS",
+		ISOCode: "TS",
 	}
 
 	id, err := fsRegRepo.Create(ctx, testReg)

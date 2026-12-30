@@ -47,7 +47,7 @@ func (svc *Service) NewAPIKey(ctx context.Context, entry Entry) (string, error) 
 	}
 
 	ts := time.Now()
-	entry.ApiKey = apiKey
+	entry.APIKey = apiKey
 	entry.CreatedAt = util.FormatTime(ts)
 
 	if err := svc.repo.Create(ctx, apiKey, entry); err != nil {
